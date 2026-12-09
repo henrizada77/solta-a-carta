@@ -1,8 +1,12 @@
 import type {
   AvatarConfig,
+  AvatarPresetDef,
+  BeardStyleId,
   BodySize,
+  CheekStyleId,
   DonoEventKey,
   EmoteDef,
+  EyebrowStyleId,
   EyeStyleId,
   GameAla,
   GameStationDef,
@@ -268,7 +272,7 @@ export const DONO_LINES: Record<DonoEventKey, readonly string[]> = {
   ],
 };
 
-/** Avatar Base Options (GDD Section 8) */
+/** Avatar Base Options (GDD Section 8 + Estúdio Pro) */
 export const EYE_STYLES: readonly StyleOption<EyeStyleId>[] = [
   { id: 'classic', label: 'Pontinho Clássico', description: 'Padrão minimalista' },
   { id: 'suspicious', label: 'Desconfiado', description: 'Cara de leitura de blefe' },
@@ -277,6 +281,18 @@ export const EYE_STYLES: readonly StyleOption<EyeStyleId>[] = [
   { id: 'star', label: 'Estrelinha', description: 'Iludido que vai virar o jogo' },
   { id: 'broke', label: 'Quebrado (X X)', description: 'Clássico de quem já faliu' },
   { id: 'wink', label: 'Piscadinha Malandra', description: 'Um olho fechado, um aberto' },
+  { id: 'laser', label: 'Olho Laser', description: 'Pupila brilhante de quem lê o baralho' },
+  { id: 'heart', label: 'Apaixonado ♥', description: 'Olhos de coração pela banca cheia' },
+  { id: 'angry', label: 'Fúria All-in', description: 'Olhar intenso de acerto de contas' },
+] as const;
+
+export const EYEBROW_STYLES: readonly StyleOption<EyebrowStyleId>[] = [
+  { id: 'normal', label: 'Normal' },
+  { id: 'thick', label: 'Grossa' },
+  { id: 'arched', label: 'Arqueada' },
+  { id: 'angry', label: 'Brava' },
+  { id: 'unibrow', label: 'Monocelha' },
+  { id: 'slit', label: 'Riscadinha na Régua' },
 ] as const;
 
 export const MOUTH_STYLES: readonly StyleOption<MouthStyleId>[] = [
@@ -285,6 +301,26 @@ export const MOUTH_STYLES: readonly StyleOption<MouthStyleId>[] = [
   { id: 'shout', label: 'Gritando' },
   { id: 'toothpick', label: 'Palito de Dente' },
   { id: 'tongue', label: 'Língua de Fora' },
+  { id: 'gold-grill', label: 'Dente de Ouro' },
+  { id: 'whistle', label: 'Assobiando' },
+  { id: 'smirk', label: 'Sorriso Malandro' },
+] as const;
+
+export const BEARD_STYLES: readonly StyleOption<BeardStyleId>[] = [
+  { id: 'none', label: 'Liso' },
+  { id: 'stubble', label: 'Por Fazer' },
+  { id: 'goatee', label: 'Cavanhaque' },
+  { id: 'full-beard', label: 'Barba Cheia' },
+  { id: 'handlebar', label: 'Bigode Guiador' },
+  { id: 'van-dyke', label: 'Estilo Agiota' },
+] as const;
+
+export const CHEEK_STYLES: readonly StyleOption<CheekStyleId>[] = [
+  { id: 'blush', label: 'Corado' },
+  { id: 'freckles', label: 'Sardas' },
+  { id: 'bandaid', label: 'Curativo' },
+  { id: 'scar', label: 'Cicatriz' },
+  { id: 'none', label: 'Nenhum' },
 ] as const;
 
 export const BODY_SIZES: readonly BodySize[] = ['sm', 'md', 'lg'] as const;
@@ -301,6 +337,9 @@ export const MATERIAL_FINISHES: readonly StyleOption<MaterialFinishId>[] = [
   { id: 'gold', label: 'Ouro Cafona Metálico', priceStars: 350 },
   { id: 'sunset', label: 'Degradê Pôr-do-Sol', priceStars: 300 },
   { id: 'tile', label: 'Azulejo de Boteco', priceStars: 400 },
+  { id: 'holographic', label: 'Holográfico RGB', priceStars: 500 },
+  { id: 'chrome', label: 'Cromado Espelhado', priceStars: 450 },
+  { id: 'zebra', label: 'Zebra Neon VIP', priceStars: 350 },
 ] as const;
 
 export const QUICK_COLORS: readonly string[] = [
@@ -310,27 +349,267 @@ export const QUICK_COLORS: readonly string[] = [
   '#22C55E', // Verde Feltro
   '#A855F7', // Roxo Neon
   '#FF6B2B', // Laranja Boteco
+  '#EF4444', // Vermelho Cassino
+  '#3B82F6', // Azul Elétrico
+  '#F8FAFC', // Branco Neve
+  '#18181B', // Preto Galpão
+] as const;
+
+export const SECONDARY_COLORS: readonly string[] = [
+  '#1E1B4B', // Índigo Noturno
+  '#09090B', // Preto Piche
+  '#334155', // Ardósia
+  '#7C2D12', // Couro Boteco
+  '#14532D', // Verde Sinuca Escuro
+  '#4C1D95', // Roxo Imperial
+  '#BE185D', // Vinho Choque
+  '#FFF8E7', // Creme Claro
 ] as const;
 
 export const SKIN_TONES: readonly string[] = [
+  '#FCE0C8', // Marfim
   '#F2C9A8', // Pêssego claro
   '#E0A87C', // Bronze
   '#C98A5C', // Canela
   '#9C6238', // Castanho
   '#6B3F22', // Jambo
+  '#452512', // Ébano
+  '#A8E6CF', // Alienígena Boteco
 ] as const;
 
-export const DEFAULT_SKIN_TONE = SKIN_TONES[1]!;
+export const HAIR_COLORS: readonly string[] = [
+  '#1C1917', // Preto
+  '#451A03', // Castanho Escuro
+  '#92400E', // Ruivo Cobre
+  '#FACC15', // Loiro Pivete
+  '#DC2626', // Vermelho Sangue
+  '#F8FAFC', // Platinado
+  '#FF2E88', // Rosa Neon
+  '#00F0FF', // Ciano Neon
+  '#A855F7', // Roxo Neon
+  '#22C55E', // Verde Neon
+] as const;
+
+export const EYE_COLORS: readonly StyleOption<string>[] = [
+  { id: '#140B24', label: 'Escuro' },
+  { id: '#78350F', label: 'Castanho' },
+  { id: '#00F0FF', label: 'Ciano Neon' },
+  { id: '#22C55E', label: 'Esmeralda' },
+  { id: '#FFD13B', label: 'Âmbar Ouro' },
+  { id: '#A855F7', label: 'Roxo Místico' },
+  { id: '#FF2E88', label: 'Rosa Choque' },
+  { id: '#EF4444', label: 'Rubi' },
+  { id: 'heterochromia', label: 'Heterocromia' },
+] as const;
+
+export const DEFAULT_SKIN_TONE = SKIN_TONES[2]!;
 
 export const DEFAULT_AVATAR: AvatarConfig = {
   bodySize: 'md',
-  color: QUICK_COLORS[0],
+  color: QUICK_COLORS[0]!,
+  secondaryColor: SECONDARY_COLORS[0]!,
   skinTone: DEFAULT_SKIN_TONE,
+  hairColor: HAIR_COLORS[0]!,
+  eyeColor: EYE_COLORS[2]!.id,
   eyeStyle: 'classic',
+  eyebrowStyle: 'normal',
   mouthStyle: 'grin',
+  beardStyle: 'none',
+  cheekStyle: 'blush',
   materialFinish: 'matte',
+  heightScale: 1,
+  buildScale: 1,
+  headScale: 1,
   equipped: {},
 };
+
+export const AVATAR_PRESETS: readonly AvatarPresetDef[] = [
+  {
+    id: 'magnata-allin',
+    name: 'Magnata do All-in',
+    emoji: '🎩',
+    tagline: 'Dourado dos pés à cartola, exalando banca cheia.',
+    avatar: {
+      bodySize: 'lg',
+      color: '#FFD13B',
+      secondaryColor: '#09090B',
+      skinTone: '#E0A87C',
+      hairColor: '#1C1917',
+      eyeColor: '#FFD13B',
+      eyeStyle: 'dollar',
+      eyebrowStyle: 'arched',
+      mouthStyle: 'gold-grill',
+      beardStyle: 'van-dyke',
+      cheekStyle: 'none',
+      materialFinish: 'gold',
+      heightScale: 1.08,
+      buildScale: 1.06,
+      headScale: 1,
+      equipped: {
+        head: 'cartola-magico',
+        face: 'monoculo-milionario',
+        outfit: 'terno-dourado',
+        back: 'capa-magnata',
+        accessory: 'corrente-cifrao',
+        effect: 'aura-estrelas',
+      },
+    },
+  },
+  {
+    id: 'malandro-sinuca',
+    name: 'Malandro da Sinuca',
+    emoji: '🎱',
+    tagline: 'Giz azul no taco, riscadinha na régua e zero medo.',
+    avatar: {
+      bodySize: 'md',
+      color: '#22C55E',
+      secondaryColor: '#1E1B4B',
+      skinTone: '#9C6238',
+      hairColor: '#1C1917',
+      eyeColor: '#78350F',
+      eyeStyle: 'suspicious',
+      eyebrowStyle: 'slit',
+      mouthStyle: 'toothpick',
+      beardStyle: 'goatee',
+      cheekStyle: 'scar',
+      materialFinish: 'matte',
+      heightScale: 1.02,
+      buildScale: 0.98,
+      headScale: 1,
+      equipped: {
+        hair: 'topete-guarana',
+        head: 'bone-aba-torta',
+        face: 'oculos-aviador-dourado',
+        outfit: 'colete-sinuca',
+        accessory: 'taco-sinuca-neon',
+      },
+    },
+  },
+  {
+    id: 'cyber-boteco',
+    name: 'Cyber Boteco',
+    emoji: '⚡',
+    tagline: 'Direto do futuro neon com heterocromia e asas RGB.',
+    avatar: {
+      bodySize: 'md',
+      color: '#00F0FF',
+      secondaryColor: '#4C1D95',
+      skinTone: '#F2C9A8',
+      hairColor: '#FF2E88',
+      eyeColor: 'heterochromia',
+      eyeStyle: 'laser',
+      eyebrowStyle: 'arched',
+      mouthStyle: 'smirk',
+      beardStyle: 'none',
+      cheekStyle: 'bandaid',
+      materialFinish: 'holographic',
+      heightScale: 1,
+      buildScale: 0.95,
+      headScale: 1.04,
+      equipped: {
+        hair: 'moicano-neon',
+        head: 'fone-gamer-neon',
+        face: 'visor-cyber',
+        outfit: 'jaqueta-cyber',
+        back: 'asas-neon',
+        effect: 'aura-cyber',
+      },
+    },
+  },
+  {
+    id: 'astronauta-crash',
+    name: 'Piloto do Foguete',
+    emoji: '🚀',
+    tagline: 'Pronto pra pular em 10x antes da explosão!',
+    avatar: {
+      bodySize: 'md',
+      color: '#F8FAFC',
+      secondaryColor: '#334155',
+      skinTone: '#C98A5C',
+      hairColor: '#92400E',
+      eyeColor: '#00F0FF',
+      eyeStyle: 'wide',
+      eyebrowStyle: 'normal',
+      mouthStyle: 'shout',
+      beardStyle: 'stubble',
+      cheekStyle: 'freckles',
+      materialFinish: 'chrome',
+      heightScale: 1.04,
+      buildScale: 1.05,
+      headScale: 1.02,
+      equipped: {
+        head: 'capacete-espacial',
+        outfit: 'moletom-street',
+        back: 'jetpack-foguete',
+        effect: 'aura-fogo',
+        pet: 'mini-foguete',
+      },
+    },
+  },
+  {
+    id: 'rei-da-resenha',
+    name: 'Rei da Resenha',
+    emoji: '👑',
+    tagline: 'Som nas costas, capivara zen e camisa florida.',
+    avatar: {
+      bodySize: 'lg',
+      color: '#FF6B2B',
+      secondaryColor: '#7C2D12',
+      skinTone: '#6B3F22',
+      hairColor: '#1C1917',
+      eyeColor: '#22C55E',
+      eyeStyle: 'star',
+      eyebrowStyle: 'thick',
+      mouthStyle: 'grin',
+      beardStyle: 'handlebar',
+      cheekStyle: 'blush',
+      materialFinish: 'sunset',
+      heightScale: 1.02,
+      buildScale: 1.08,
+      headScale: 1,
+      equipped: {
+        head: 'chapeu-cangaceiro',
+        face: 'oculos-juliete',
+        outfit: 'camisa-florida',
+        back: 'caixa-som-costas',
+        effect: 'rastro-fichas',
+        pet: 'capivara-zen',
+      },
+    },
+  },
+  {
+    id: 'santo-do-blefe',
+    name: 'Santo do Pau Oco',
+    emoji: '😈',
+    tagline: 'Cara de anjo, blefe de demônio no Truco Relâmpago.',
+    avatar: {
+      bodySize: 'sm',
+      color: '#FF2E88',
+      secondaryColor: '#09090B',
+      skinTone: '#A8E6CF',
+      hairColor: '#F8FAFC',
+      eyeColor: '#EF4444',
+      eyeStyle: 'angry',
+      eyebrowStyle: 'angry',
+      mouthStyle: 'smirk',
+      beardStyle: 'none',
+      cheekStyle: 'scar',
+      materialFinish: 'zebra',
+      heightScale: 0.96,
+      buildScale: 0.94,
+      headScale: 1.06,
+      equipped: {
+        hair: 'coque-samurai',
+        head: 'chifres-diabinho',
+        face: 'mascara-veneziana',
+        outfit: 'smoking-gala',
+        back: 'espada-pixel',
+        effect: 'aura-raio',
+        pet: 'pombo-vip',
+      },
+    },
+  },
+] as const;
 
 function buildTwinZone(
   id: GameTableId,

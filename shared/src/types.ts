@@ -5,15 +5,48 @@ export type EyeStyleId =
   | 'dollar'
   | 'star'
   | 'broke'
-  | 'wink';
+  | 'wink'
+  | 'laser'
+  | 'heart'
+  | 'angry';
 
-export type MouthStyleId = 'grin' | 'poker' | 'shout' | 'toothpick' | 'tongue';
+export type EyebrowStyleId = 'normal' | 'thick' | 'arched' | 'angry' | 'unibrow' | 'slit';
+
+export type MouthStyleId =
+  | 'grin'
+  | 'poker'
+  | 'shout'
+  | 'toothpick'
+  | 'tongue'
+  | 'gold-grill'
+  | 'whistle'
+  | 'smirk';
+
+export type BeardStyleId = 'none' | 'stubble' | 'goatee' | 'full-beard' | 'handlebar' | 'van-dyke';
+
+export type CheekStyleId = 'blush' | 'freckles' | 'bandaid' | 'scar' | 'none';
 
 export type BodySize = 'sm' | 'md' | 'lg';
 
-export type MaterialFinishId = 'matte' | 'neon' | 'gold' | 'sunset' | 'tile';
+export type MaterialFinishId =
+  | 'matte'
+  | 'neon'
+  | 'gold'
+  | 'sunset'
+  | 'tile'
+  | 'holographic'
+  | 'chrome'
+  | 'zebra';
 
-export type CosmeticSlot = 'hair' | 'head' | 'face' | 'outfit' | 'accessory' | 'effect' | 'pet';
+export type CosmeticSlot =
+  | 'hair'
+  | 'head'
+  | 'face'
+  | 'outfit'
+  | 'back'
+  | 'accessory'
+  | 'effect'
+  | 'pet';
 
 export type GameAla =
   | 'roletas'
@@ -160,12 +193,29 @@ export interface CosmeticCatalogItem {
 export interface AvatarConfig {
   bodySize: BodySize;
   color: string;
+  secondaryColor?: string;
   /** Skin tone for head, ears, arms and hands — separate from the outfit colour. */
   skinTone?: string;
+  hairColor?: string;
+  eyeColor?: string;
   eyeStyle: EyeStyleId;
+  eyebrowStyle?: EyebrowStyleId;
   mouthStyle: MouthStyleId;
+  beardStyle?: BeardStyleId;
+  cheekStyle?: CheekStyleId;
   materialFinish: MaterialFinishId;
+  heightScale?: number;
+  buildScale?: number;
+  headScale?: number;
   equipped: Partial<Record<CosmeticSlot, string>>;
+}
+
+export interface AvatarPresetDef {
+  id: string;
+  name: string;
+  emoji: string;
+  tagline: string;
+  avatar: AvatarConfig;
 }
 
 export type NpcSpecialActionId =

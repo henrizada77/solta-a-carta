@@ -77,14 +77,28 @@ function createDefaultStats(): PlayerStats {
   };
 }
 
+function clampScale(val: unknown, min: number, max: number, fallback: number): number {
+  const n = typeof val === 'number' && Number.isFinite(val) ? val : fallback;
+  return Number(clamp(n, min, max).toFixed(3));
+}
+
 function sanitizeAvatar(avatar?: Partial<AvatarConfig>): AvatarConfig {
   return {
     bodySize: avatar?.bodySize ?? DEFAULT_AVATAR.bodySize,
     color: avatar?.color ?? DEFAULT_AVATAR.color,
+    secondaryColor: avatar?.secondaryColor ?? DEFAULT_AVATAR.secondaryColor,
     skinTone: avatar?.skinTone ?? DEFAULT_AVATAR.skinTone,
+    hairColor: avatar?.hairColor ?? DEFAULT_AVATAR.hairColor,
+    eyeColor: avatar?.eyeColor ?? DEFAULT_AVATAR.eyeColor,
     eyeStyle: avatar?.eyeStyle ?? DEFAULT_AVATAR.eyeStyle,
+    eyebrowStyle: avatar?.eyebrowStyle ?? DEFAULT_AVATAR.eyebrowStyle,
     mouthStyle: avatar?.mouthStyle ?? DEFAULT_AVATAR.mouthStyle,
+    beardStyle: avatar?.beardStyle ?? DEFAULT_AVATAR.beardStyle,
+    cheekStyle: avatar?.cheekStyle ?? DEFAULT_AVATAR.cheekStyle,
     materialFinish: avatar?.materialFinish ?? DEFAULT_AVATAR.materialFinish,
+    heightScale: clampScale(avatar?.heightScale, 0.85, 1.18, DEFAULT_AVATAR.heightScale ?? 1),
+    buildScale: clampScale(avatar?.buildScale, 0.82, 1.22, DEFAULT_AVATAR.buildScale ?? 1),
+    headScale: clampScale(avatar?.headScale, 0.85, 1.22, DEFAULT_AVATAR.headScale ?? 1),
     equipped: { ...(avatar?.equipped ?? {}) },
   };
 }

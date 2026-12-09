@@ -211,9 +211,9 @@ export const GAME_CATALOG: readonly GameCatalogItem[] = [
   },
 ] as const;
 
-/** Full 20-cosmetic permanent catalog priced in Pontos de Zoeira ⭐ (GDD Section 16.1) */
+/** Full 61-cosmetic permanent catalog priced in Pontos de Zoeira ⭐ across 8 slots */
 export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
-  // Cabelo (3)
+  // Cabelo (10)
   {
     id: 'topete-guarana',
     name: 'Topete Guaraná',
@@ -235,8 +235,57 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     priceStars: 150,
     description: 'Franja em V, estilo quem acabou de acordar na mesa de sinuca.',
   },
+  {
+    id: 'moicano-neon',
+    name: 'Moicano Neon',
+    slot: 'hair',
+    priceStars: 220,
+    description: 'Crista punk brilhante pra intimidar na mesa de Truco.',
+  },
+  {
+    id: 'black-power',
+    name: 'Black Power VIP',
+    slot: 'hair',
+    priceStars: 200,
+    description: 'Volumão estiloso e arredondado com presença de sobra.',
+  },
+  {
+    id: 'coque-samurai',
+    name: 'Coque Samurai',
+    slot: 'hair',
+    priceStars: 190,
+    description: 'Puxado firme com palitinho de madeira, foco total no all-in.',
+  },
+  {
+    id: 'trancas-longas',
+    name: 'Tranças & Dreads',
+    slot: 'hair',
+    priceStars: 240,
+    description: 'Tranças longas caindo pelos ombros enquanto dança.',
+  },
+  {
+    id: 'cabelo-tigelinha',
+    name: 'Corte Tigelinha',
+    slot: 'hair',
+    priceStars: 110,
+    description: 'Clássico retrô cortado na régua da tigela de boteco.',
+  },
+  {
+    id: 'maria-chiquinha',
+    name: 'Maria-Chiquinha Neon',
+    slot: 'hair',
+    priceStars: 180,
+    description: 'Dois pompons laterais com elásticos brilhantes.',
+  },
+  {
+    id: 'cabelo-espetado',
+    name: 'Espetado Super Sayajin',
+    slot: 'hair',
+    priceStars: 280,
+    description: 'Pontas agressivas pra quando você dobra a aposta no talo.',
+  },
 
-  // Cabeça (5)
+  // Cabeça (10)
   {
     id: 'bone-aba-torta',
     name: 'Boné de Aba Torta',
@@ -272,8 +321,43 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     priceStars: 400,
     description: 'Papelão pintado com tinta spray ouro.',
   },
+  {
+    id: 'chapeu-cangaceiro',
+    name: 'Chapéu de Cangaceiro',
+    slot: 'head',
+    priceStars: 320,
+    description: 'Couro estilizado com estrelas douradas de respeito.',
+  },
+  {
+    id: 'fone-gamer-neon',
+    name: 'Headset Gamer RGB',
+    slot: 'head',
+    priceStars: 260,
+    description: 'Conchas iluminadas em neon + microfone de call.',
+  },
+  {
+    id: 'capacete-espacial',
+    name: 'Capacete Espacial do Crash',
+    slot: 'head',
+    priceStars: 450,
+    description: 'Visor espelhado para voar no Foguete em 100x.',
+  },
+  {
+    id: 'chifres-diabinho',
+    name: 'Chifres do Blefe',
+    slot: 'head',
+    priceStars: 340,
+    description: 'Brilho vermelho neon para quem blefa sorrindo.',
+  },
+  {
+    id: 'aureola-santo',
+    name: 'Auréola do Inocente',
+    slot: 'head',
+    priceStars: 360,
+    description: 'Flutua em cima da cabeça de quem "nunca roubou no truco".',
+  },
 
-  // Rosto (6)
+  // Rosto (9)
   {
     id: 'oculos-aviador-dourado',
     name: 'Óculos de Aviador Dourado',
@@ -316,8 +400,29 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     priceStars: 300,
     description: 'Cai do olho toda vez que perde uma mão.',
   },
+  {
+    id: 'visor-cyber',
+    name: 'Visor Cyberpunk RGB',
+    slot: 'face',
+    priceStars: 340,
+    description: 'Lente futurista curvada que lê as chances do adversário.',
+  },
+  {
+    id: 'mascara-veneziana',
+    name: 'Máscara de Baile VIP',
+    slot: 'face',
+    priceStars: 360,
+    description: 'Dourada com detalhes neon, puro mistério no salão.',
+  },
+  {
+    id: 'oculos-coracao',
+    name: 'Óculos Coração Choque',
+    slot: 'face',
+    priceStars: 230,
+    description: 'Armação estilosa para apaixonados pela roleta.',
+  },
 
-  // Roupa (4)
+  // Roupa (9)
   {
     id: 'camisa-florida',
     name: 'Camisa Florida de Domingo',
@@ -346,8 +451,87 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     priceStars: 350,
     description: 'Terno magenta com gravata borboleta torta.',
   },
+  {
+    id: 'jaqueta-cyber',
+    name: 'Jaqueta Cyber Neon',
+    slot: 'outfit',
+    priceStars: 400,
+    description: 'Gola alta iluminada com placas futuristas.',
+  },
+  {
+    id: 'terno-dourado',
+    name: 'Terno Ouro Maciço',
+    slot: 'outfit',
+    priceStars: 450,
+    description: 'Brilha mais que o Cofre Central inteiro.',
+  },
+  {
+    id: 'moletom-street',
+    name: 'Moletom Street Boteco',
+    slot: 'outfit',
+    priceStars: 280,
+    description: 'Capuz 3D nas costas e bolso canguru estilizado.',
+  },
+  {
+    id: 'colete-sinuca',
+    name: 'Colete Profissional de Sinuca',
+    slot: 'outfit',
+    priceStars: 320,
+    description: 'Padrão feltro verde com gravatinha pronta pro X1.',
+  },
+  {
+    id: 'smoking-gala',
+    name: 'Smoking de Gala VIP',
+    slot: 'outfit',
+    priceStars: 420,
+    description: 'Smoking preto com rosa vermelha na lapela.',
+  },
 
-  // Acessório (3)
+  // Costas (6 — Novo Slot!)
+  {
+    id: 'asas-neon',
+    name: 'Asas Neon Futuristas',
+    slot: 'back',
+    priceStars: 500,
+    description: 'Batem suavemente enquanto você anda pelo salão.',
+  },
+  {
+    id: 'jetpack-foguete',
+    name: 'Jetpack do Crash',
+    slot: 'back',
+    priceStars: 480,
+    description: 'Turbinas duplas com chama acesa nas costas.',
+  },
+  {
+    id: 'capa-magnata',
+    name: 'Capa Real de Magnata',
+    slot: 'back',
+    priceStars: 420,
+    description: 'Capa majestosa com fecho dourado.',
+  },
+  {
+    id: 'mochila-fichas',
+    name: 'Mochila Lotada de Fichas',
+    slot: 'back',
+    priceStars: 350,
+    description: 'Cheia até a boca transbordando fichas douradas.',
+  },
+  {
+    id: 'espada-pixel',
+    name: 'Katana Neon nas Costas',
+    slot: 'back',
+    priceStars: 440,
+    description: 'Lâmina luminosa estilo cyberpunk de boteco.',
+  },
+  {
+    id: 'caixa-som-costas',
+    name: 'Caixa de Som Paredão',
+    slot: 'back',
+    priceStars: 390,
+    description: 'Subwoofers pulsando no ritmo da Jukebox!',
+  },
+
+  // Acessório (6)
   {
     id: 'colar-dado-gigante',
     name: 'Colar de Dado Gigante',
@@ -369,17 +553,66 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     priceStars: 300,
     description: 'Fica nas costas no salão e aparece na Sinuca do Bar.',
   },
-
-  // Efeito (1)
   {
-    id: 'rastro-fichas',
-    name: 'Rastro de Fichas Voando',
-    slot: 'effect',
-    priceStars: 450,
-    description: 'Partículas leves de moedinhas ao andar.',
+    id: 'corrente-cifrao',
+    name: 'Correntão de Cifrão ($$)',
+    slot: 'accessory',
+    priceStars: 340,
+    description: 'Peso pesado no pescoço ostentando a banca.',
+  },
+  {
+    id: 'lenco-pescoco',
+    name: 'Lenço Estilizado',
+    slot: 'accessory',
+    priceStars: 180,
+    description: 'Cachecol de malandro amarrado no pescoço.',
+  },
+  {
+    id: 'luvas-boxe-neon',
+    name: 'Luvas de Ouro VIP',
+    slot: 'accessory',
+    priceStars: 380,
+    description: 'Aparece até nas mãos em Primeira Pessoa!',
   },
 
-  // Pet (3)
+  // Efeito / Aura (5)
+  {
+    id: 'rastro-fichas',
+    name: 'Rastro & Órbita de Fichas',
+    slot: 'effect',
+    priceStars: 450,
+    description: 'Fichas giram em torno de você e deixam rastro ao andar.',
+  },
+  {
+    id: 'aura-fogo',
+    name: 'Aura Chamas do All-in',
+    slot: 'effect',
+    priceStars: 500,
+    description: 'Brasas flamejantes subindo ao redor do personagem.',
+  },
+  {
+    id: 'aura-cyber',
+    name: 'Aura Anéis Holográficos',
+    slot: 'effect',
+    priceStars: 480,
+    description: 'Dois anéis neon inclinados orbitando seu corpo.',
+  },
+  {
+    id: 'aura-estrelas',
+    name: 'Constelação Dourada',
+    slot: 'effect',
+    priceStars: 520,
+    description: 'Estrelas douradas 3D flutuando ao redor do campeão.',
+  },
+  {
+    id: 'aura-raio',
+    name: 'Aura Descarga Elétrica',
+    slot: 'effect',
+    priceStars: 500,
+    description: 'Raios ciano e ouro crepitando em alta voltagem.',
+  },
+
+  // Pet (6)
   {
     id: 'tigrinho-pelucia',
     name: 'Tigrinho de Pelúcia Torto',
@@ -400,5 +633,26 @@ export const COSMETIC_CATALOG: readonly CosmeticCatalogItem[] = [
     slot: 'pet',
     priceStars: 500,
     description: 'Rola atrás de você e cai no lado 1 quando você perde.',
+  },
+  {
+    id: 'capivara-zen',
+    name: 'Capivara Zen de Óculos',
+    slot: 'pet',
+    priceStars: 550,
+    description: 'Nada abala essa capivara usando Juliete escura.',
+  },
+  {
+    id: 'mini-foguete',
+    name: 'Mini Foguete Parceiro',
+    slot: 'pet',
+    priceStars: 480,
+    description: 'Flutua do seu lado com chama acesa pronto pra decolar.',
+  },
+  {
+    id: 'pombo-vip',
+    name: 'Pombo de Boteco VIP',
+    slot: 'pet',
+    priceStars: 420,
+    description: 'Pombo reizinho de coroa vigiando suas fichas.',
   },
 ] as const;

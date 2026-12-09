@@ -1,6 +1,8 @@
 import * as THREE from 'three';
-import { PALETTE, type AvatarConfig } from '@cassino/shared';
+import { BODY_SIZE_SCALES, PALETTE, type AvatarConfig } from '@cassino/shared';
 import { buildAvatar, type AvatarRig } from './AvatarBuilder.js';
+
+export type PreviewFocusMode = 'full' | 'face';
 
 export class AvatarPreview {
   private readonly container: HTMLElement;
@@ -12,6 +14,7 @@ export class AvatarPreview {
   private readonly resizeObserver: ResizeObserver;
 
   private avatarRig: AvatarRig | null = null;
+  private currentConfig: AvatarConfig;
   private rafId = 0;
   private lastTime = performance.now();
   private elapsed = 0;
@@ -19,6 +22,12 @@ export class AvatarPreview {
   private isDragging = false;
   private lastPointerX = 0;
   private disposed = false;
+
+  private cameraFocus: PreviewFocusMode = 'full';
+  private autoSpin = true;
+  private zoomOffset = 0;
+  private currentCamPos = new THREE.Vector3(0, 1.4, 3.65);
+  private currentLookTarget = new THREE.Vector3(0, 0.96, 0);
 
   private previewEmoteId: string | null = null;
   private previewEmoteUntil = 0;
@@ -39,8 +48,14 @@ export class AvatarPreview {
     this.isDragging = false;
   };
 
+  private readonly onWheel = (e: WheelEvent) => {
+    e.preventDefault();
+    this.zoomOffset = THREE.MathUtils.clamp(this.zoomOffset + e.deltaY * 0.0022, -1.6, 1.1);
+  };
+
   constructor(container: HTMLElement, initialConfig: AvatarConfig) {
     this.container = container;
+    this.currentConfig = structuredClone(initialConfig);
 
     const w = Math.max(container.clientWidth, 240);
     const h = Math.max(container.clientHeight, 240);
@@ -119,6 +134,7 @@ export class AvatarPreview {
     this.updateConfig(initialConfig);
 
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
+    this.renderer.domElement.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('pointermove', this.onPointerMove);
     window.addEventListener('pointerup', this.onPointerUp);
 
@@ -130,6 +146,7 @@ export class AvatarPreview {
 
   updateConfig(config: AvatarConfig): void {
     if (this.disposed) return;
+    this.currentConfig = structuredClone(config);
     if (this.avatarRig) {
       this.scene.remove(this.avatarRig.root);
       this.avatarRig.dispose();
@@ -138,6 +155,23 @@ export class AvatarPreview {
     this.avatarRig = buildAvatar(config);
     this.avatarRig.root.rotation.y = this.manualYaw;
     this.scene.add(this.avatarRig.root);
+  }
+
+  setCameraFocus(mode: PreviewFocusMode): void {
+    this.cameraFocus = mode;
+    this.zoomOffset = 0;
+    if (mode === 'face') {
+      this.manualYaw = 0;
+    }
+  }
+
+  setAutoSpin(enabled: boolean): void {
+    this.autoSpin = enabled;
+  }
+
+  resetView(): void {
+    this.manualYaw = 0;
+    this.zoomOffset = 0;
   }
 
   playEmotePreview(emoteId: string): void {
@@ -170,8 +204,8 @@ export class AvatarPreview {
     }
 
     if (this.avatarRig) {
-      if (!this.isDragging && !this.previewEmoteId) {
-        this.manualYaw += dt * 0.48;
+      if (this.autoSpin && !this.isDragging && !this.previewEmoteId && this.cameraFocus === 'full') {
+        this.manualYaw += dt * 0.45;
       } else if (this.previewEmoteId && !this.isDragging) {
         this.manualYaw = THREE.MathUtils.lerp(this.manualYaw, Math.sin(this.elapsed * 2) * 0.16, Math.min(1, dt * 6));
       }
@@ -188,9 +222,26 @@ export class AvatarPreview {
     this.pedestalGroup.rotation.y += dt * 0.55;
     this.neonRingOuter.scale.setScalar(1 + Math.sin(this.elapsed * 3.5) * 0.02);
 
-    // Slow studio dolly keeps the showcase feeling alive.
-    this.camera.position.y = 1.4 + Math.sin(this.elapsed * 0.75) * 0.045;
-    this.camera.lookAt(0, 0.96, 0);
+    const hScale = (BODY_SIZE_SCALES[this.currentConfig.bodySize]?.height ?? 1) * (this.currentConfig.heightScale ?? 1);
+    const headShift = ((this.currentConfig.headScale ?? 1) - 1) * 0.25;
+    const desiredCamPos =
+      this.cameraFocus === 'face'
+        ? new THREE.Vector3(0, 1.5 * hScale + headShift, THREE.MathUtils.clamp(1.62 + this.zoomOffset * 0.45, 1.15, 2.8))
+        : new THREE.Vector3(
+            0,
+            1.38 + Math.sin(this.elapsed * 0.75) * 0.04,
+            THREE.MathUtils.clamp(3.65 + this.zoomOffset, 1.5, 4.6),
+          );
+    const desiredLookAt =
+      this.cameraFocus === 'face'
+        ? new THREE.Vector3(0, 1.44 * hScale + headShift, 0)
+        : new THREE.Vector3(0, 0.96 * hScale, 0);
+
+    const camBlend = Math.min(1, dt * 9);
+    this.currentCamPos.lerp(desiredCamPos, camBlend);
+    this.currentLookTarget.lerp(desiredLookAt, camBlend);
+    this.camera.position.copy(this.currentCamPos);
+    this.camera.lookAt(this.currentLookTarget);
 
     this.renderer.render(this.scene, this.camera);
   };
@@ -201,6 +252,7 @@ export class AvatarPreview {
     cancelAnimationFrame(this.rafId);
     this.resizeObserver.disconnect();
     this.renderer.domElement.removeEventListener('pointerdown', this.onPointerDown);
+    this.renderer.domElement.removeEventListener('wheel', this.onWheel);
     window.removeEventListener('pointermove', this.onPointerMove);
     window.removeEventListener('pointerup', this.onPointerUp);
 

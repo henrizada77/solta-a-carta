@@ -104,8 +104,10 @@ export class AvatarPortrait {
     this.rig = buildAvatar(config);
     this.pivot.add(this.rig.root);
 
-    const scale = BODY_SIZE_SCALES[config.bodySize]?.height ?? 1;
-    this.camera.lookAt(0, 1.32 * scale, 0);
+    const baseScale = BODY_SIZE_SCALES[config.bodySize]?.height ?? 1;
+    const hScale = config.heightScale ?? 1;
+    const headShift = ((config.headScale ?? 1) - 1) * 0.25;
+    this.camera.lookAt(0, 1.32 * baseScale * hScale + headShift, 0);
   }
 
   react(mood: PortraitMood): void {
