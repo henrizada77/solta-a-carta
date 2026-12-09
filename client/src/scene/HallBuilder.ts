@@ -10,6 +10,7 @@ import {
   type MvpTableId,
   type RoomState,
 } from '@cassino/shared';
+import { mountModel } from './AssetLoader.js';
 
 export interface WorldCollider {
   x: number;
@@ -279,6 +280,8 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   const root = new THREE.Group();
   scene.add(root);
 
+  let isHallDisposed = false;
+  const isDisposed = () => isHallDisposed;
   const disposables: Array<{ dispose: () => void }> = [];
   const tableClickTargets = new Map<GameTableId, THREE.Object3D[]>();
   const mirrorClickTargets: THREE.Object3D[] = [];
@@ -286,43 +289,52 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   const colliders: WorldCollider[] = [];
   const animatedUpdates: Array<(dt: number, elapsed: number, room: RoomState | null) => void> = [];
 
-  // 1. Bright, Lush, Luminous Lighting (Three.js r172 decay=1 for vibrant illumination)
-  const hemi = new THREE.HemisphereLight('#F3E8FF', '#6D28D9', 2.2);
+  // 1. Bright, Lush, Warm Luminous Lighting (Three.js r172 decay=1)
+  const hemi = new THREE.HemisphereLight('#F3E8FF', '#6D28D9', 2.35);
   root.add(hemi);
 
-  const ambient = new THREE.AmbientLight('#DDD6FE', 0.85);
+  const ambient = new THREE.AmbientLight('#E9D5FF', 0.9);
   root.add(ambient);
 
-  const dirLight = new THREE.DirectionalLight('#FFF8E7', 2.0);
-  dirLight.position.set(18, 34, 22);
+  const dirLight = new THREE.DirectionalLight('#FFF8E7', 2.05);
+  dirLight.position.set(14, 28, 18);
   dirLight.castShadow = true;
   dirLight.shadow.mapSize.set(1024, 1024);
   dirLight.shadow.camera.near = 2;
-  dirLight.shadow.camera.far = 100;
-  dirLight.shadow.camera.left = -45;
-  dirLight.shadow.camera.right = 45;
-  dirLight.shadow.camera.top = 42;
-  dirLight.shadow.camera.bottom = -42;
+  dirLight.shadow.camera.far = 85;
+  dirLight.shadow.camera.left = -32;
+  dirLight.shadow.camera.right = 32;
+  dirLight.shadow.camera.top = 30;
+  dirLight.shadow.camera.bottom = -30;
   root.add(dirLight);
 
-  const vaultPoint = new THREE.PointLight(PALETTE.gold, 28, 48, 1);
-  vaultPoint.position.set(0, 6.5, 0);
+  const vaultPoint = new THREE.PointLight(PALETTE.gold, 30, 44, 1);
+  vaultPoint.position.set(0, 5.8, 0);
   root.add(vaultPoint);
 
   for (const wing of Object.values(WING_THEMES)) {
-    const wp = new THREE.PointLight(wing.accentColor, 22, 46, 1);
-    wp.position.set(wing.x, 6.0, wing.z);
+    const wp = new THREE.PointLight(wing.accentColor, 20, 38, 1);
+    wp.position.set(wing.x, 5.4, wing.z);
     root.add(wp);
   }
 
-  const camarimLight = new THREE.PointLight('#FFF8E7', 18, 42, 1);
-  camarimLight.position.set(TABLE_POSITIONS.mirror.x, 4.5, TABLE_POSITIONS.mirror.z + 1.5);
+  const northLoungeLight = new THREE.PointLight('#FDE68A', 16, 26, 1);
+  northLoungeLight.position.set(0, 4.8, -14.5);
+  root.add(northLoungeLight);
+
+  const barWarmLight = new THREE.PointLight('#FF88C8', 18, 28, 1);
+  barWarmLight.position.set(0, 4.6, 20.5);
+  root.add(barWarmLight);
+
+  const camarimLight = new THREE.PointLight('#FFF8E7', 16, 26, 1);
+  camarimLight.position.set(TABLE_POSITIONS.mirror.x, 4.2, TABLE_POSITIONS.mirror.z + 1.2);
   root.add(camarimLight);
 
-  // 2. Floor (Bright #5B193C Art-Deco Carpet across 84x76 hall)
+  // 2. Floor (Bright #5B193C Art-Deco Carpet across compacted hall)
   const width = HALL_BOUNDS.maxX - HALL_BOUNDS.minX + 4;
   const depth = HALL_BOUNDS.maxZ - HALL_BOUNDS.minZ + 4;
   const carpetTex = createCarpetTexture();
+  carpetTex.repeat.set(16, 14);
   disposables.push(carpetTex);
 
   const floorMesh = new THREE.Mesh(
@@ -337,12 +349,54 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   floorMesh.receiveShadow = true;
   root.add(floorMesh);
 
+  // Helper to build plush colored floor carpet islands with glowing neon borders
+  const addCarpetIsland = (
+    ix: number,
+    iz: number,
+    iw: number,
+    id: number,
+    borderHex: string,
+    fillHex = '#3D1032',
+    rotY = 0,
+  ) => {
+    const island = new THREE.Group();
+    island.position.set(ix, 0, iz);
+    island.rotation.y = rotY;
+    const rug = new THREE.Mesh(
+      new THREE.BoxGeometry(iw, 0.025, id),
+      new THREE.MeshStandardMaterial({ color: fillHex, roughness: 0.82 }),
+    );
+    rug.position.y = 0.012;
+    rug.receiveShadow = true;
+    island.add(rug);
+
+    const trimMat = new THREE.MeshBasicMaterial({ color: borderHex });
+    for (const [bx, bz, bw, bd] of [
+      [0, -id / 2, iw + 0.14, 0.12],
+      [0, id / 2, iw + 0.14, 0.12],
+      [-iw / 2, 0, 0.12, id],
+      [iw / 2, 0, 0.12, id],
+    ] as const) {
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.032, bd), trimMat);
+      strip.position.set(bx, 0.016, bz);
+      island.add(strip);
+    }
+    root.add(island);
+  };
+
+  // Colored floor carpet islands beneath each themed wing
+  addCarpetIsland(-15.5, -14.2, 16.5, 14.5, PALETTE.neonMagenta, '#3E1138');
+  addCarpetIsland(15.5, -14.2, 16.5, 14.5, PALETTE.gold, '#3A192E');
+  addCarpetIsland(-16.2, 3.8, 15.5, 15.5, PALETTE.winGreen, '#1B2E36');
+  addCarpetIsland(16.2, 3.8, 15.5, 15.5, PALETTE.neonCyan, '#1F1B4B');
+  addCarpetIsland(0, 15.8, 37.5, 6.2, '#A855F7', '#35134C');
+
   // Glowing colored floor walkway strips radiating from Central Vault to all 5 Wings
   for (const wing of Object.values(WING_THEMES)) {
     const dist = Math.hypot(wing.x, wing.z);
     const angle = Math.atan2(wing.x, wing.z);
     const strip = new THREE.Mesh(
-      new THREE.BoxGeometry(0.65, 0.035, Math.max(2, dist - 4.4)),
+      new THREE.BoxGeometry(0.58, 0.035, Math.max(2, dist - 4.0)),
       new THREE.MeshBasicMaterial({ color: wing.accentColor }),
     );
     strip.position.set(wing.x * 0.5, 0.018, wing.z * 0.5);
@@ -350,15 +404,45 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     root.add(strip);
   }
 
-  // 3. Perimeter Walls (#2D1652 with double neon trim + illuminated neon wall murals)
+  // 3. Coffered Art-Deco Ceiling (y = 7.85m), Chandelier & Festoon Garlands
+  const wallHeight = 7.85;
+  const ceilingMesh = new THREE.Mesh(
+    new THREE.PlaneGeometry(width, depth),
+    new THREE.MeshStandardMaterial({ color: '#1A0B30', roughness: 0.88 }),
+  );
+  ceilingMesh.rotation.x = Math.PI / 2;
+  ceilingMesh.position.y = wallHeight;
+  root.add(ceilingMesh);
+
+  const beamMat = new THREE.MeshStandardMaterial({ color: '#2D1454', roughness: 0.55 });
+  const beamTrimMat = new THREE.MeshBasicMaterial({ color: PALETTE.gold });
+  for (const bx of [-18, -9, 0, 9, 18]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.42, depth), beamMat);
+    beam.position.set(bx, wallHeight - 0.21, 0);
+    root.add(beam);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, depth - 1), beamTrimMat);
+    trim.position.set(bx, wallHeight - 0.43, 0);
+    root.add(trim);
+  }
+  for (const bz of [-16, -8, 0, 8, 16]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(width, 0.42, 0.55), beamMat);
+    beam.position.set(0, wallHeight - 0.21, bz);
+    root.add(beam);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(width - 1, 0.04, 0.16), beamTrimMat);
+    trim.position.set(0, wallHeight - 0.43, bz);
+    root.add(trim);
+  }
+
+  // 3a. Perimeter Walls (#2D1652 with double neon trim, wainscoting, pilasters & murals)
   const wallMat = new THREE.MeshStandardMaterial({
     color: '#2D1652',
     roughness: 0.7,
     metalness: 0.08,
   });
-  const wallHeight = 9.0;
+  const wainscotMat = new THREE.MeshStandardMaterial({ color: '#451A48', roughness: 0.55 });
   const halfW = width / 2;
   const halfD = depth / 2;
+  const brassMat = new THREE.MeshStandardMaterial({ color: PALETTE.gold, metalness: 0.88, roughness: 0.2 });
 
   const addWall = (w: number, x: number, z: number, rotY: number, trimHex: string) => {
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallHeight, 0.6), wallMat);
@@ -367,21 +451,45 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     wall.receiveShadow = true;
     root.add(wall);
 
+    // Rich lower wainscoting band
+    const wainscot = new THREE.Mesh(new THREE.BoxGeometry(w - 0.4, 1.35, 0.72), wainscotMat);
+    wainscot.position.set(x, 0.68, z);
+    wainscot.rotation.y = rotY;
+    root.add(wainscot);
+
     const trimTop = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.8, 0.2, 0.68),
+      new THREE.BoxGeometry(w - 0.8, 0.18, 0.72),
       new THREE.MeshBasicMaterial({ color: trimHex }),
     );
-    trimTop.position.set(x, 5.8, z);
+    trimTop.position.set(x, 5.4, z);
     trimTop.rotation.y = rotY;
     root.add(trimTop);
 
-    const trimLow = new THREE.Mesh(
-      new THREE.BoxGeometry(w - 0.8, 0.14, 0.66),
+    const trimMid = new THREE.Mesh(
+      new THREE.BoxGeometry(w - 0.8, 0.1, 0.74),
       new THREE.MeshBasicMaterial({ color: PALETTE.gold }),
     );
-    trimLow.position.set(x, 0.28, z);
-    trimLow.rotation.y = rotY;
-    root.add(trimLow);
+    trimMid.position.set(x, 1.38, z);
+    trimMid.rotation.y = rotY;
+    root.add(trimMid);
+
+    // Vertical illuminated Art-Deco wall pilasters every ~7m
+    const pilasterCount = Math.floor(w / 7);
+    const pilasterNeonMat = new THREE.MeshBasicMaterial({ color: trimHex });
+    for (let i = 1; i < pilasterCount; i++) {
+      const offset = -w / 2 + (i * w) / pilasterCount;
+      const px = rotY === 0 ? x + offset : x;
+      const pz = rotY === 0 ? z : z + offset;
+      const pilaster = new THREE.Mesh(new THREE.BoxGeometry(0.45, wallHeight - 0.2, 0.85), wallMat);
+      pilaster.position.set(px, wallHeight / 2, pz);
+      pilaster.rotation.y = rotY;
+      root.add(pilaster);
+
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(0.1, wallHeight - 1.6, 0.9), pilasterNeonMat);
+      strip.position.set(px, wallHeight / 2 + 0.4, pz);
+      strip.rotation.y = rotY;
+      root.add(strip);
+    }
   };
 
   addWall(width, 0, -halfD, 0, PALETTE.neonCyan);
@@ -391,14 +499,13 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
 
   // Framed parody casino posters on walls with brass corner studs
   const wallMurals = [
-    { x: 0, y: 6.4, z: -halfD + 0.45, rotY: 0, w: 14, h: 2.3, t: 'SOLTA A CARTA!', sub: 'MEGA SALÃO BOTECO VEGAS • 40 ESTAÇÕES', c: PALETTE.neonMagenta },
-    { x: 0, y: 6.4, z: halfD - 0.45, rotY: Math.PI, w: 12, h: 2.1, t: 'SOLTA A CARTA!', sub: 'FICHAS DE MENTIRA • RESENHA DE VERDADE', c: PALETTE.gold },
-    { x: -halfW + 0.45, y: 4.5, z: -12, rotY: Math.PI / 2, w: 7, h: 1.7, t: 'SOLTA A CARTA!', sub: '21 É QUASE 22 • BLEFE LIBERADO', c: PALETTE.winGreen },
-    { x: -halfW + 0.45, y: 4.5, z: 12, rotY: Math.PI / 2, w: 7, h: 1.7, t: 'PROIBIDO RETRANCA', sub: '5% DIRETO PRO COFRE CENTRAL', c: PALETTE.neonCyan },
-    { x: halfW - 0.45, y: 4.5, z: -12, rotY: -Math.PI / 2, w: 7, h: 1.7, t: 'AGIOTA OFICIAL 30%', sub: 'FIADO SÓ PRO DONO DA CASA', c: PALETTE.gold },
-    { x: halfW - 0.45, y: 4.5, z: 12, rotY: -Math.PI / 2, w: 7, h: 1.7, t: 'GIZ AZUL NA SINUCA', sub: 'CAPRICHA PRA NÃO FURAR O PANO', c: PALETTE.neonMagenta },
+    { x: 0, y: 5.8, z: -halfD + 0.45, rotY: 0, w: 11.5, h: 2.0, t: 'SOLTA A CARTA!', sub: 'SALÃO BOTECO VEGAS • 20 JOGOS & 40 ESTAÇÕES', c: PALETTE.neonMagenta },
+    { x: 0, y: 5.8, z: halfD - 0.45, rotY: Math.PI, w: 10.5, h: 1.9, t: 'BAR DA RESENHA', sub: 'ÁGUA DE BANDIDO • JUKEBOX LIBERADA', c: PALETTE.gold },
+    { x: -halfW + 0.45, y: 4.3, z: -8.5, rotY: Math.PI / 2, w: 6.2, h: 1.55, t: 'SOLTA A CARTA!', sub: '21 É QUASE 22 • BLEFE LIBERADO', c: PALETTE.winGreen },
+    { x: -halfW + 0.45, y: 4.3, z: 8.5, rotY: Math.PI / 2, w: 6.2, h: 1.55, t: 'PROIBIDO RETRANCA', sub: '5% DIRETO PRO COFRE CENTRAL', c: PALETTE.neonCyan },
+    { x: halfW - 0.45, y: 4.3, z: -8.5, rotY: -Math.PI / 2, w: 6.2, h: 1.55, t: 'AGIOTA OFICIAL 30%', sub: 'FIADO SÓ PRO DONO DA CASA', c: PALETTE.gold },
+    { x: halfW - 0.45, y: 4.3, z: 8.5, rotY: -Math.PI / 2, w: 6.2, h: 1.55, t: 'GIZ AZUL NA SINUCA', sub: 'CAPRICHA PRA NÃO FURAR O PANO', c: PALETTE.neonMagenta },
   ];
-  const brassMat = new THREE.MeshStandardMaterial({ color: PALETTE.gold, metalness: 0.88, roughness: 0.2 });
   for (const m of wallMurals) {
     const posterGroup = new THREE.Group();
     posterGroup.position.set(m.x, m.y, m.z);
@@ -428,54 +535,61 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     root.add(posterGroup);
   }
 
-  // Ribbed Art-Deco Neon Columns with Brass Bases/Capitals & Palms
+  // Ribbed Art-Deco Neon Columns framing Central Plaza + Corner Neon Palms
   for (const [cx, cz, accent] of [
-    [-11, -9, PALETTE.neonMagenta],
-    [11, -9, PALETTE.gold],
-    [-11, 9, PALETTE.winGreen],
-    [11, 9, PALETTE.neonCyan],
+    [-7.6, -6.6, PALETTE.neonMagenta],
+    [7.6, -6.6, PALETTE.gold],
+    [-7.6, 6.6, PALETTE.winGreen],
+    [7.6, 6.6, PALETTE.neonCyan],
   ] as const) {
     const colGroup = new THREE.Group();
     colGroup.position.set(cx, 0, cz);
     root.add(colGroup);
-    colliders.push({ x: cx, z: cz, radius: 0.8 });
+    colliders.push({ x: cx, z: cz, radius: 0.72 });
 
-    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.78, 0.45, 12), brassMat);
-    basePlinth.position.y = 0.225;
+    const basePlinth = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.72, 0.42, 12), brassMat);
+    basePlinth.position.y = 0.21;
     colGroup.add(basePlinth);
 
     const shaft = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.46, 0.54, 7.9, 12),
+      new THREE.CylinderGeometry(0.42, 0.48, 6.8, 12),
       new THREE.MeshStandardMaterial({ color: '#3B1E6E', roughness: 0.28, metalness: 0.25 }),
     );
-    shaft.position.y = 4.4;
+    shaft.position.y = 3.8;
     colGroup.add(shaft);
 
-    // 6 vertical Art-Deco ribs around column
     const ribMat = new THREE.MeshBasicMaterial({ color: accent });
     for (let r = 0; r < 6; r++) {
       const a = (r / 6) * Math.PI * 2;
-      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 7.6, 0.08), ribMat);
-      rib.position.set(Math.cos(a) * 0.51, 4.4, Math.sin(a) * 0.51);
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.06, 6.5, 0.08), ribMat);
+      rib.position.set(Math.cos(a) * 0.46, 3.8, Math.sin(a) * 0.46);
       rib.rotation.y = -a;
       colGroup.add(rib);
     }
 
-    const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.84, 0.52, 0.55, 12), brassMat);
-    capital.position.y = 8.55;
+    const capital = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.48, 0.5, 12), brassMat);
+    capital.position.y = 7.42;
     colGroup.add(capital);
 
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.065, 6, 18), ribMat);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.56, 0.06, 6, 18), ribMat);
     ring.rotation.x = Math.PI / 2;
-    ring.position.y = 3.8;
+    ring.position.y = 3.3;
     colGroup.add(ring);
+  }
 
+  // Neon Palms tucked cleanly into all 4 hall corners + potted plants
+  for (const [px, pz, accent] of [
+    [-25.8, -22.8, PALETTE.neonMagenta],
+    [25.8, -22.8, PALETTE.gold],
+    [-25.8, 22.8, PALETTE.winGreen],
+    [25.8, 22.8, PALETTE.neonCyan],
+  ] as const) {
     const palm = buildNeonPalm(accent);
-    palm.position.set(cx * 3.1, 0, cz * 2.9);
+    palm.position.set(px, 0, pz);
     root.add(palm);
   }
 
-  // Hanging Glass Pendant Lamps with Glowing Filament Bulbs + Ceiling Neon Chandeliers
+  // Grand Central Rotunda Chandelier over Central Vault + Wing Pendant Chandeliers
   const glassShadeMat = new THREE.MeshStandardMaterial({
     color: PALETTE.neonCyan,
     transparent: true,
@@ -484,35 +598,87 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     metalness: 0.2,
   });
   const filamentMat = new THREE.MeshBasicMaterial({ color: '#FEF08A' });
+
+  for (const [tierY, tierR, tierColor] of [
+    [7.25, 4.4, PALETTE.gold],
+    [6.75, 3.1, PALETTE.neonMagenta],
+    [6.25, 1.9, PALETTE.neonCyan],
+  ] as const) {
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(tierR, 0.075, 6, 30),
+      new THREE.MeshBasicMaterial({ color: tierColor }),
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, tierY, 0);
+    root.add(ring);
+
+    const bulbCount = tierR > 3.5 ? 12 : 8;
+    for (let b = 0; b < bulbCount; b++) {
+      const a = (b / bulbCount) * Math.PI * 2;
+      const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), filamentMat);
+      bulb.position.set(Math.cos(a) * tierR, tierY - 0.14, Math.sin(a) * tierR);
+      root.add(bulb);
+    }
+  }
+
   for (let i = 0; i < 6; i++) {
     const ang = (i / 6) * Math.PI * 2;
-    const lx = Math.cos(ang) * 18;
-    const lz = Math.sin(ang) * 16;
+    const lx = Math.cos(ang) * 14.5;
+    const lz = Math.sin(ang) * 12.5;
 
     const ch = new THREE.Mesh(
-      new THREE.TorusGeometry(2.8, 0.09, 6, 22),
+      new THREE.TorusGeometry(2.2, 0.08, 6, 22),
       new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? PALETTE.neonCyan : PALETTE.gold }),
     );
     ch.rotation.x = Math.PI / 2;
-    ch.position.set(lx, 8.2, lz);
+    ch.position.set(lx, 7.15, lz);
     root.add(ch);
 
-    // Suspended glass pendant bulb at chandelier center
-    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 2.4, 6), brassMat);
-    cord.position.set(lx, 7.2, lz);
+    const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.9, 6), brassMat);
+    cord.position.set(lx, 6.25, lz);
     root.add(cord);
 
-    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.42, 12, 1, true), glassShadeMat);
-    shade.position.set(lx, 6.0, lz);
+    const shade = new THREE.Mesh(new THREE.ConeGeometry(0.42, 0.38, 12, 1, true), glassShadeMat);
+    shade.position.set(lx, 5.3, lz);
     root.add(shade);
 
-    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), filamentMat);
-    bulb.position.set(lx, 5.9, lz);
+    const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 8), filamentMat);
+    bulb.position.set(lx, 5.2, lz);
     root.add(bulb);
   }
 
-  // 3b. Floating neon dust motes — tiny sparkles that catch the bloom for extra magic
-  const MOTE_COUNT = 320;
+  // Boteco Festoon Bulb Garlands draped between columns & across the Bar
+  const festoonCordMat = new THREE.MeshStandardMaterial({ color: '#1F162D', roughness: 0.8 });
+  const festoonBulbColors = [PALETTE.gold, PALETTE.neonMagenta, PALETTE.neonCyan, '#FEF08A'];
+  const addFestoon = (p1: [number, number, number], p2: [number, number, number], sag = 0.85) => {
+    const v1 = new THREE.Vector3(...p1);
+    const v2 = new THREE.Vector3(...p2);
+    const mid = v1.clone().add(v2).multiplyScalar(0.5);
+    mid.y -= sag;
+    const curve = new THREE.QuadraticBezierCurve3(v1, mid, v2);
+    const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.02, 4, false), festoonCordMat);
+    root.add(wire);
+
+    const bulbs = 7;
+    for (let i = 1; i < bulbs; i++) {
+      const pt = curve.getPoint(i / bulbs);
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.075, 8, 6),
+        new THREE.MeshBasicMaterial({ color: festoonBulbColors[i % festoonBulbColors.length] }),
+      );
+      bulb.position.set(pt.x, pt.y - 0.06, pt.z);
+      root.add(bulb);
+    }
+  };
+
+  addFestoon([-7.6, 6.5, -6.6], [7.6, 6.5, -6.6], 0.9);
+  addFestoon([-7.6, 6.5, 6.6], [7.6, 6.5, 6.6], 0.9);
+  addFestoon([-7.6, 6.5, -6.6], [-7.6, 6.5, 6.6], 0.9);
+  addFestoon([7.6, 6.5, -6.6], [7.6, 6.5, 6.6], 0.9);
+  addFestoon([-8.5, 5.2, 19.5], [8.5, 5.2, 19.5], 0.75);
+
+  // 3b. Floating neon dust motes — sparkles that catch bloom across the hall
+  const MOTE_COUNT = 260;
   const motePositions = new Float32Array(MOTE_COUNT * 3);
   const moteColors = new Float32Array(MOTE_COUNT * 3);
   const moteBaseY = new Float32Array(MOTE_COUNT);
@@ -573,12 +739,12 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     pos.needsUpdate = true;
   });
 
-  // 4. 5 Themed Wing Entrance Arches
+  // 4. 5 Themed Wing Entrance Arches (compacted tightly around Central Plaza)
   for (const wing of Object.values(WING_THEMES)) {
     const archGroup = new THREE.Group();
     const dirX = wing.x / Math.max(1, Math.hypot(wing.x, wing.z));
     const dirZ = wing.z / Math.max(1, Math.hypot(wing.x, wing.z));
-    archGroup.position.set(dirX * 9.5, 0, dirZ * 9.5);
+    archGroup.position.set(dirX * 7.2, 0, dirZ * 7.2);
     archGroup.rotation.y = Math.atan2(dirX, dirZ);
     root.add(archGroup);
 
@@ -589,23 +755,146 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
       roughness: 0.35,
     });
     for (const side of [-1, 1]) {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.36, 4.8, 0.36), pillarMat);
-      p.position.set(side * 2.7, 2.4, 0);
+      const p = new THREE.Mesh(new THREE.BoxGeometry(0.32, 4.3, 0.32), pillarMat);
+      p.position.set(side * 2.25, 2.15, 0);
       archGroup.add(p);
     }
 
-    const wingSign = createNeonSignBoard(wing.name.toUpperCase(), wing.accentColor, 5.8, 1.2, wing.subtitle);
+    const wingSign = createNeonSignBoard(wing.name.toUpperCase(), wing.accentColor, 4.9, 1.05, wing.subtitle);
     disposables.push(wingSign.texture);
-    wingSign.mesh.position.set(0, 4.9, 0);
+    wingSign.mesh.position.set(0, 4.4, 0);
     archGroup.add(wingSign.mesh);
   }
 
-  // 5. Central Golden Vault Rotunda (0,0) + Dono da Casa Mascot
+  // 4b. Lush VIP Lounge Nooks + Perimeter Arcade & Slot Machine Banks (Real CC0 .glb Assets)
+  const addMachineBank = (
+    bx: number,
+    bz: number,
+    rotY: number,
+    models: readonly string[],
+    accentHex: string,
+    spacing = 1.45,
+  ) => {
+    const bankGroup = new THREE.Group();
+    bankGroup.position.set(bx, 0, bz);
+    bankGroup.rotation.y = rotY;
+    root.add(bankGroup);
+
+    const totalW = models.length * spacing + 0.5;
+    const plinth = new THREE.Mesh(
+      new THREE.BoxGeometry(totalW, 0.14, 1.45),
+      new THREE.MeshStandardMaterial({ color: '#28124A', roughness: 0.45 }),
+    );
+    plinth.position.y = 0.07;
+    plinth.receiveShadow = true;
+    bankGroup.add(plinth);
+
+    const rim = new THREE.Mesh(
+      new THREE.BoxGeometry(totalW + 0.06, 0.04, 1.5),
+      new THREE.MeshBasicMaterial({ color: accentHex }),
+    );
+    rim.position.y = 0.14;
+    bankGroup.add(rim);
+
+    models.forEach((mName, idx) => {
+      const mx = (idx - (models.length - 1) / 2) * spacing;
+      mountModel(bankGroup, mName, {
+        position: [mx, 0.14, 0],
+        targetHeight: mName === 'pinball' ? 1.55 : mName === 'vending-machine' ? 2.25 : 2.05,
+        tintColor: accentHex,
+        castShadow: true,
+        isDisposed,
+      });
+    });
+  };
+
+  // North Wall Twin Slot/Arcade Banks
+  addMachineBank(-10.5, -24.4, 0, ['gambling-machine', 'gambling-machine', 'claw-machine', 'arcade-machine'], PALETTE.neonMagenta);
+  addMachineBank(10.5, -24.4, 0, ['arcade-machine', 'claw-machine', 'gambling-machine', 'gambling-machine'], PALETTE.gold);
+  // West Wall Arcade & Slots Clusters
+  addMachineBank(-27.3, -14.0, Math.PI / 2, ['gambling-machine', 'arcade-machine', 'gambling-machine'], PALETTE.neonMagenta);
+  addMachineBank(-27.3, 4.0, Math.PI / 2, ['arcade-machine', 'vending-machine', 'gambling-machine'], PALETTE.winGreen);
+  // East Wall Pinball & Claw Clusters
+  addMachineBank(27.3, -14.0, -Math.PI / 2, ['pinball', 'arcade-machine', 'claw-machine'], PALETTE.gold);
+  addMachineBank(27.3, 4.0, -Math.PI / 2, ['vending-machine', 'pinball', 'claw-machine'], PALETTE.neonCyan);
+  // South Corner Arcade Clusters
+  addMachineBank(-21.2, 24.3, Math.PI, ['vending-machine', 'claw-machine', 'pinball'], PALETTE.neonMagenta);
+  addMachineBank(21.2, 24.3, Math.PI, ['pinball', 'claw-machine', 'vending-machine'], PALETTE.neonCyan);
+
+  // Perimeter Potted Plants & Floor Lamps along walls and arch corners
+  for (const [fx, fz, accent] of [
+    [-4.2, -24.0, PALETTE.neonCyan],
+    [4.2, -24.0, PALETTE.neonCyan],
+    [-19.5, -24.0, PALETTE.neonMagenta],
+    [19.5, -24.0, PALETTE.gold],
+    [-26.8, -5.5, PALETTE.winGreen],
+    [-26.8, 13.5, PALETTE.winGreen],
+    [26.8, -5.5, PALETTE.neonCyan],
+    [26.8, 13.5, PALETTE.neonCyan],
+  ] as const) {
+    mountModel(root, 'pottedPlant', { position: [fx - 0.65, 0, fz], targetHeight: 1.6, isDisposed });
+    mountModel(root, 'lampRoundFloor', {
+      position: [fx + 0.65, 0, fz],
+      targetHeight: 1.95,
+      emissiveColor: accent,
+      emissiveIntensity: 0.45,
+      isDisposed,
+    });
+  }
+
+  // North VIP Oasis Lounge (0, -14.5) between Roletas & Dados
+  addCarpetIsland(0, -14.5, 7.2, 5.2, PALETTE.gold, '#4A1542');
+  const northLounge = new THREE.Group();
+  northLounge.position.set(0, 0, -14.5);
+  root.add(northLounge);
+  colliders.push({ x: 0, z: -14.5, radius: 1.1 });
+  colliders.push({ x: 0, z: -16.1, radius: 1.15 });
+  colliders.push({ x: 0, z: -12.9, radius: 1.15 });
+
+  mountModel(northLounge, 'loungeDesignSofa', { position: [0, 0.02, -1.65], rotationY: 0, targetHeight: 0.95, tintColor: PALETTE.neonMagenta, castShadow: true, isDisposed });
+  mountModel(northLounge, 'loungeDesignSofa', { position: [0, 0.02, 1.65], rotationY: Math.PI, targetHeight: 0.95, tintColor: PALETTE.neonMagenta, castShadow: true, isDisposed });
+  mountModel(northLounge, 'loungeDesignChair', { position: [-2.35, 0.02, 0], rotationY: Math.PI / 2, targetHeight: 0.95, tintColor: PALETTE.gold, isDisposed });
+  mountModel(northLounge, 'loungeDesignChair', { position: [2.35, 0.02, 0], rotationY: -Math.PI / 2, targetHeight: 0.95, tintColor: PALETTE.gold, isDisposed });
+  mountModel(northLounge, 'tableCoffeeGlass', { position: [0, 0.02, 0], targetHeight: 0.48, castShadow: true, isDisposed });
+  mountModel(northLounge, 'cocktail', { position: [-0.25, 0.5, 0.1], targetHeight: 0.28, emissiveColor: PALETTE.neonCyan, emissiveIntensity: 0.35, isDisposed });
+  mountModel(northLounge, 'wine-red', { position: [0.28, 0.5, -0.08], targetHeight: 0.34, isDisposed });
+  mountModel(northLounge, 'pottedPlant', { position: [-3.1, 0.02, -2.1], targetHeight: 1.55, isDisposed });
+  mountModel(northLounge, 'pottedPlant', { position: [3.1, 0.02, -2.1], targetHeight: 1.55, isDisposed });
+  mountModel(northLounge, 'lampRoundFloor', { position: [-3.1, 0.02, 2.05], targetHeight: 1.9, emissiveColor: PALETTE.gold, emissiveIntensity: 0.5, isDisposed });
+  mountModel(northLounge, 'lampRoundFloor', { position: [3.1, 0.02, 2.05], targetHeight: 1.9, emissiveColor: PALETTE.neonCyan, emissiveIntensity: 0.5, isDisposed });
+
+  // SW & SE Bar Lounges flanking Bar da Resenha
+  for (const [lx, accent] of [
+    [-11.2, PALETTE.neonMagenta],
+    [11.2, PALETTE.neonCyan],
+  ] as const) {
+    addCarpetIsland(lx, 21.8, 5.4, 3.8, accent, '#3C1245');
+    const barLounge = new THREE.Group();
+    barLounge.position.set(lx, 0, 21.8);
+    root.add(barLounge);
+    colliders.push({ x: lx, z: 22.7, radius: 1.05 });
+    colliders.push({ x: lx, z: 21.4, radius: 0.72 });
+
+    mountModel(barLounge, 'loungeDesignSofa', { position: [0, 0.02, 1.05], rotationY: Math.PI, targetHeight: 0.95, tintColor: accent, castShadow: true, isDisposed });
+    mountModel(barLounge, 'loungeDesignChair', { position: [-1.85, 0.02, -0.2], rotationY: Math.PI * 0.7, targetHeight: 0.92, tintColor: PALETTE.gold, isDisposed });
+    mountModel(barLounge, 'tableRound', { position: [0, 0.02, -0.35], targetHeight: 0.65, isDisposed });
+    mountModel(barLounge, 'cocktail', { position: [-0.15, 0.67, -0.35], targetHeight: 0.28, emissiveColor: accent, emissiveIntensity: 0.35, isDisposed });
+    mountModel(barLounge, 'wine-red', { position: [0.18, 0.67, -0.3], targetHeight: 0.34, isDisposed });
+    mountModel(barLounge, 'pottedPlant', { position: [2.1, 0.02, 1.2], targetHeight: 1.5, isDisposed });
+    mountModel(barLounge, 'lampRoundFloor', { position: [2.1, 0.02, -1.2], targetHeight: 1.85, emissiveColor: accent, emissiveIntensity: 0.45, isDisposed });
+  }
+
+  // 5. Central Golden Vault Rotunda (0,0) + Dono da Casa Mascot + Treasure Chests & Ticket Kiosks
   const vaultPos = TABLE_POSITIONS.vault;
   const vaultGroup = new THREE.Group();
   vaultGroup.position.set(vaultPos.x, 0, vaultPos.z);
   root.add(vaultGroup);
-  colliders.push({ x: vaultPos.x, z: vaultPos.z, radius: vaultPos.radius * 0.85 });
+  colliders.push({ x: vaultPos.x, z: vaultPos.z, radius: vaultPos.radius * 0.95 });
+
+  mountModel(vaultGroup, 'chest', { position: [-1.45, 0.44, 1.1], rotationY: 0.45, targetHeight: 0.75, tintColor: PALETTE.gold, castShadow: true, isDisposed });
+  mountModel(vaultGroup, 'chest', { position: [1.85, 0.44, -0.6], rotationY: -0.5, targetHeight: 0.75, tintColor: PALETTE.gold, castShadow: true, isDisposed });
+  mountModel(root, 'ticket-machine', { position: [-3.8, 0, -2.9], rotationY: 0.65, targetHeight: 1.95, tintColor: PALETTE.gold, isDisposed });
+  mountModel(root, 'ticket-machine', { position: [3.8, 0, -2.9], rotationY: -0.65, targetHeight: 1.95, tintColor: PALETTE.neonCyan, isDisposed });
 
   const stageBase = new THREE.Mesh(
     new THREE.CylinderGeometry(3.4, 3.8, 0.44, 18),
@@ -692,7 +981,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
 
   // Velvet rope stanchions (brass posts + draped magenta ropes) around Vault perimeter
   const stanchionCount = 8;
-  const stanchionRadius = 3.95;
+  const stanchionRadius = 3.5;
   const ropeMat = new THREE.MeshStandardMaterial({
     color: PALETTE.neonMagenta,
     roughness: 0.65,
@@ -870,22 +1159,47 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     barGroup.add(handle);
   }
 
-  // Barstools with chrome footrests & red cushions along front of bar
+  // Barstools: procedural fallback hidden smoothly once GLB stoolBar mounts
   const chromeMat = new THREE.MeshStandardMaterial({ color: '#E5E7EB', metalness: 0.9, roughness: 0.15 });
   const cushionMat = new THREE.MeshStandardMaterial({ color: PALETTE.alertRed, roughness: 0.45 });
   for (let i = 0; i < 4; i++) {
     const sx = -1.9 + i * 1.25;
+    const stoolGroup = new THREE.Group();
+    stoolGroup.position.set(sx, 0, 1.22);
+    barGroup.add(stoolGroup);
+
+    const fallbackStool = new THREE.Group();
     const stoolPost = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.74, 8), chromeMat);
-    stoolPost.position.set(sx, 0.37, 1.22);
-    barGroup.add(stoolPost);
+    stoolPost.position.set(0, 0.37, 0);
+    fallbackStool.add(stoolPost);
     const footRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.02, 6, 14), chromeMat);
     footRing.rotation.x = Math.PI / 2;
-    footRing.position.set(sx, 0.28, 1.22);
-    barGroup.add(footRing);
+    footRing.position.set(0, 0.28, 0);
+    fallbackStool.add(footRing);
     const cushion = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.2, 0.12, 12), cushionMat);
-    cushion.position.set(sx, 0.78, 1.22);
-    barGroup.add(cushion);
+    cushion.position.set(0, 0.78, 0);
+    fallbackStool.add(cushion);
+    stoolGroup.add(fallbackStool);
+
+    mountModel(stoolGroup, 'stoolBar', {
+      targetHeight: 0.86,
+      tintColor: PALETTE.neonMagenta,
+      hideFallback: fallbackStool,
+      isDisposed,
+    });
   }
+
+  // Bar Counter Props (cash register, drinks, back-wall TVs, barrels & crates)
+  mountModel(barGroup, 'cash-register', { position: [-2.05, 1.25, -0.1], rotationY: 0.15, targetHeight: 0.42, isDisposed });
+  mountModel(barGroup, 'cocktail', { position: [-0.8, 1.25, 0.38], targetHeight: 0.28, emissiveColor: PALETTE.neonCyan, emissiveIntensity: 0.3, isDisposed });
+  mountModel(barGroup, 'cocktail', { position: [0.45, 1.25, 0.4], targetHeight: 0.28, emissiveColor: PALETTE.neonMagenta, emissiveIntensity: 0.3, isDisposed });
+  mountModel(barGroup, 'wine-red', { position: [2.25, 1.25, -0.15], targetHeight: 0.36, isDisposed });
+  mountModel(barGroup, 'televisionModern', { position: [-1.75, 2.55, -1.2], targetHeight: 0.72, isDisposed });
+  mountModel(barGroup, 'televisionModern', { position: [1.75, 2.55, -1.2], targetHeight: 0.72, isDisposed });
+  mountModel(barGroup, 'barrel', { position: [3.65, 0, -0.4], targetHeight: 1.05, isDisposed });
+  mountModel(barGroup, 'crate-bottles', { position: [3.65, 0, 0.65], rotationY: 0.3, targetHeight: 0.68, isDisposed });
+  mountModel(barGroup, 'speaker', { position: [-4.45, 0, -0.4], rotationY: 0.35, targetHeight: 1.35, tintColor: PALETTE.neonMagenta, isDisposed });
+  mountModel(barGroup, 'speaker', { position: [-2.65, 0, -0.8], rotationY: -0.25, targetHeight: 1.35, tintColor: PALETTE.neonCyan, isDisposed });
 
   const shelf = new THREE.Mesh(
     new THREE.BoxGeometry(5.0, 2.3, 0.35),
@@ -945,7 +1259,9 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   jukeArch.position.set(-3.55, 2.1, -0.08);
   barGroup.add(jukeArch);
   jukeboxClickTargets.push(jukebox, jukeGrille, jukeArch);
-  const jukeboxWorldPos = new THREE.Vector3(barPos.x - 3.55, 1.2, barPos.z - 0.5);
+  barGroup.updateMatrixWorld(true);
+  const jukeboxWorldPos = new THREE.Vector3();
+  jukebox.getWorldPosition(jukeboxWorldPos);
 
   const barSign = createNeonSignBoard('BAR DO DONO', PALETTE.neonCyan, 4.0, 1.0, 'ÁGUA DE BANDIDO & JUKEBOX');
   disposables.push(barSign.texture);
@@ -1058,12 +1374,21 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
 
     const clickMeshes: THREE.Object3D[] = [];
 
-    // Place the 6 chairs around the twin stations
+    // Place the 6 chairs around the twin stations (upgrade smoothly with chairModernCushion.glb)
     for (const seat of def.seats ?? []) {
+      const seatAnchor = new THREE.Group();
+      seatAnchor.position.set(seat.x, 0, seat.z);
+      seatAnchor.rotation.y = seat.rotY;
+      root.add(seatAnchor);
+
       const chair = buildPlasticChair(wingAccent);
-      chair.position.set(seat.x, 0, seat.z);
-      chair.rotation.y = seat.rotY;
-      root.add(chair);
+      seatAnchor.add(chair);
+      mountModel(seatAnchor, 'chairModernCushion', {
+        targetHeight: 0.92,
+        tintColor: wingAccent,
+        hideFallback: chair,
+        isDisposed,
+      });
     }
 
     for (const station of stations) {
@@ -1073,7 +1398,11 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
       podGroup.rotation.y = station.rotationY;
       root.add(podGroup);
 
-      colliders.push({ x: station.x, z: station.z, radius: 1.52 });
+      colliders.push({
+        x: station.x,
+        z: station.z,
+        radius: gameId === 'sinuca-boteco' ? 1.42 : 1.28,
+      });
 
       const sign = createNeonSignBoard(station.label.toUpperCase(), wingAccent, 2.35, 0.7, def.label);
       disposables.push(sign.texture);
@@ -1179,6 +1508,13 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
 
           animatedUpdates.push((dt) => {
             verticalWheel.rotation.y += dt * 1.45;
+          });
+          mountModel(podGroup, 'prize-wheel', {
+            position: [0, 0, -0.35],
+            targetHeight: 2.35,
+            tintColor: PALETTE.gold,
+            clickTargets: clickMeshes,
+            isDisposed,
           });
           break;
         }
@@ -1575,6 +1911,8 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
               }
             }
           }
+          mountModel(podGroup, 'crate-bottles', { position: [-0.95, 0, 0.45], rotationY: 0.35, targetHeight: 0.62, isDisposed });
+          mountModel(podGroup, 'crate-bottles', { position: [0.95, 0, 0.35], rotationY: -0.4, targetHeight: 0.62, isDisposed });
           break;
         }
 
@@ -1582,6 +1920,9 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
         case 'bichao-3000': {
           const isTiger = gameId === 'tigrao-sortudo';
           const cabinetColor = isTiger ? '#F97316' : '#9333EA';
+          const slotFallback = new THREE.Group();
+          podGroup.add(slotFallback);
+
           const cabinet = new THREE.Mesh(
             new THREE.BoxGeometry(1.38, 2.15, 0.98),
             new THREE.MeshStandardMaterial({
@@ -1593,7 +1934,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
           );
           cabinet.position.y = 1.075;
           cabinet.castShadow = true;
-          podGroup.add(cabinet);
+          slotFallback.add(cabinet);
           clickMeshes.push(cabinet);
 
           // Angled illuminated belly glass + button deck + crown topper
@@ -1608,7 +1949,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
           );
           bellyGlass.position.set(0, 0.56, 0.49);
           bellyGlass.rotation.x = -0.12;
-          podGroup.add(bellyGlass);
+          slotFallback.add(bellyGlass);
 
           const buttonDeck = new THREE.Mesh(
             new THREE.BoxGeometry(1.22, 0.14, 0.32),
@@ -1616,38 +1957,38 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
           );
           buttonDeck.position.set(0, 0.95, 0.58);
           buttonDeck.rotation.x = 0.22;
-          podGroup.add(buttonDeck);
+          slotFallback.add(buttonDeck);
           for (let b = 0; b < 3; b++) {
             const btn = new THREE.Mesh(
               new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8),
               new THREE.MeshBasicMaterial({ color: b === 1 ? PALETTE.gold : PALETTE.neonCyan }),
             );
             btn.position.set((b - 1) * 0.28, 1.03, 0.62);
-            podGroup.add(btn);
+            slotFallback.add(btn);
           }
 
           const crownTop = new THREE.Mesh(new THREE.ConeGeometry(0.32, 0.32, 6), goldSafeMat);
           crownTop.position.set(0, 2.3, 0);
-          podGroup.add(crownTop);
+          slotFallback.add(crownTop);
 
           // Chrome pull lever with red ball knob
           const leverArm = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6), chromeMat);
           leverArm.position.set(0.78, 1.45, 0.1);
           leverArm.rotation.z = -0.25;
-          podGroup.add(leverArm);
+          slotFallback.add(leverArm);
           const leverKnob = new THREE.Mesh(
             new THREE.SphereGeometry(0.09, 10, 8),
             new THREE.MeshStandardMaterial({ color: PALETTE.alertRed, emissive: PALETTE.alertRed, emissiveIntensity: 0.45 }),
           );
           leverKnob.position.set(0.86, 1.74, 0.1);
-          podGroup.add(leverKnob);
+          slotFallback.add(leverKnob);
 
           const screen = new THREE.Mesh(
             new THREE.BoxGeometry(1.12, 0.72, 0.12),
             new THREE.MeshBasicMaterial({ color: '#09090B' }),
           );
           screen.position.set(0, 1.46, 0.45);
-          podGroup.add(screen);
+          slotFallback.add(screen);
 
           const reels: THREE.Mesh[] = [];
           const reelColors = [PALETTE.gold, PALETTE.neonMagenta, PALETTE.neonCyan];
@@ -1662,7 +2003,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
             );
             reel.rotation.z = Math.PI / 2;
             reel.position.set((i - 1) * 0.33, 1.46, 0.48);
-            podGroup.add(reel);
+            slotFallback.add(reel);
             reels.push(reel);
           }
 
@@ -1670,6 +2011,15 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
             reels.forEach((r, idx) => {
               r.rotation.x += dt * (2.5 + idx * 0.9);
             });
+          });
+
+          mountModel(podGroup, 'gambling-machine', {
+            targetHeight: 2.25,
+            tintColor: isTiger ? '#F97316' : '#A855F7',
+            castShadow: true,
+            hideFallback: slotFallback,
+            clickTargets: clickMeshes,
+            isDisposed,
           });
           break;
         }
@@ -1925,15 +2275,22 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   };
 
   const dispose = () => {
+    isHallDisposed = true;
     for (const d of disposables) {
       d.dispose();
     }
     root.traverse((obj) => {
-      if (obj instanceof THREE.Mesh) {
-        obj.geometry.dispose();
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        for (const m of mats) m.dispose();
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.userData.isCachedGlb) {
+        if (obj.userData.hasClonedMat) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          for (const m of mats) m.dispose();
+        }
+        return;
       }
+      obj.geometry.dispose();
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) m.dispose();
     });
   };
 

@@ -61,10 +61,10 @@ export const RECONNECT_GRACE_MS = 120_000;
 export const BROKE_HAT_THRESHOLD = 100;
 
 export const HALL_BOUNDS = {
-  minX: -42,
-  maxX: 42,
-  minZ: -38,
-  maxZ: 38,
+  minX: -27,
+  maxX: 27,
+  minZ: -24,
+  maxZ: 24,
 } as const;
 
 export const MVP_TABLE_IDS = ['roulette', 'blackjack', 'rocket'] as const;
@@ -101,8 +101,8 @@ export const WING_THEMES: Record<GameAla, WingThemeDef> = {
     name: 'Ala das Roletas',
     subtitle: 'Giro, Caos & Vergonha',
     accentColor: PALETTE.neonMagenta,
-    x: -22,
-    z: -20,
+    x: -15.5,
+    z: -14.2,
     yaw: Math.PI * 0.25,
   },
   'dados-corridas': {
@@ -110,8 +110,8 @@ export const WING_THEMES: Record<GameAla, WingThemeDef> = {
     name: 'Dados & Corridas',
     subtitle: 'Calçada, Blefe & Caramelos',
     accentColor: PALETTE.gold,
-    x: 22,
-    z: -20,
+    x: 15.5,
+    z: -14.2,
     yaw: -Math.PI * 0.25,
   },
   'cartas-blefe': {
@@ -119,8 +119,8 @@ export const WING_THEMES: Record<GameAla, WingThemeDef> = {
     name: 'Cartas & Blefe',
     subtitle: '21, Truco & Bomba',
     accentColor: PALETTE.winGreen,
-    x: -25,
-    z: 5,
+    x: -16.2,
+    z: 3.8,
     yaw: Math.PI * 0.5,
   },
   'crash-timing': {
@@ -128,8 +128,8 @@ export const WING_THEMES: Record<GameAla, WingThemeDef> = {
     name: 'Crash, Risco & Timing',
     subtitle: 'Foguete, Minas & Gambiarra',
     accentColor: PALETTE.neonCyan,
-    x: 25,
-    z: 5,
+    x: 16.2,
+    z: 3.8,
     yaw: -Math.PI * 0.5,
   },
   'slots-bar': {
@@ -138,7 +138,7 @@ export const WING_THEMES: Record<GameAla, WingThemeDef> = {
     subtitle: 'Tigrão, Bicho, Sinuca & Dardo',
     accentColor: '#A855F7',
     x: 0,
-    z: 23,
+    z: 15.8,
     yaw: Math.PI,
   },
 };
@@ -341,9 +341,9 @@ function buildTwinZone(
   cz: number,
   rotationY: number,
   axisAngle: number,
-  radius = 2.0,
-  interactRadius = 4.6,
-  halfSpread = 2.4,
+  radius = 1.85,
+  interactRadius = 4.2,
+  halfSpread = 1.85,
 ): MapZoneDef {
   const dx = Math.cos(axisAngle) * halfSpread;
   const dz = Math.sin(axisAngle) * halfSpread;
@@ -357,7 +357,7 @@ function buildTwinZone(
     { id: `${id}-2`, label: `${shortLabel} #2`, x: s2x, z: s2z, rotationY },
   ];
 
-  const seatRadius = 2.15;
+  const seatRadius = 1.72;
   const buildArcSeats = (sx: number, sz: number): TableSeat[] => {
     const awayAngle = Math.atan2(sz - cz, sx - cx);
     return [-1.05, 0, 1.05].map((offset) => {
@@ -394,20 +394,20 @@ export const TABLE_POSITIONS: Record<MapZoneId, MapZoneDef> = {
     x: 0,
     y: 0,
     z: 0,
-    radius: 3.6,
-    interactRadius: 5.8,
+    radius: 3.2,
+    interactRadius: 5.2,
     rotationY: 0,
   },
   mirror: {
     id: 'mirror',
     label: 'Camarim & Espelho',
     shortLabel: 'CAMARIM',
-    x: 9,
+    x: 6.8,
     y: 0,
-    z: 13,
-    radius: 2.0,
-    interactRadius: 3.8,
-    rotationY: -0.6,
+    z: 9.2,
+    radius: 1.7,
+    interactRadius: 3.6,
+    rotationY: -0.65,
   },
   bar: {
     id: 'bar',
@@ -415,57 +415,57 @@ export const TABLE_POSITIONS: Record<MapZoneId, MapZoneDef> = {
     shortLabel: 'BAR',
     x: 0,
     y: 0,
-    z: 32,
-    radius: 3.6,
-    interactRadius: 5.4,
+    z: 21.0,
+    radius: 3.2,
+    interactRadius: 5.0,
     rotationY: Math.PI,
     poolProp: {
-      x: 6.5,
+      x: 5.5,
       y: 0,
-      z: 32,
+      z: 15.8,
       rotationY: 0.1,
     },
   },
 
-  // 1. Ala das Roletas (NW around -22, -20) — twin stations side-by-side along X
-  roulette: buildTwinZone('roulette', 'Roleta da Sorte Torta', 'ROLETA', 'roletas', -15, -14, 0.25, 0, 2.1, 4.8),
-  'chaos-roulette': buildTwinZone('chaos-roulette', 'Roleta do Caos', 'CAOS', 'roletas', -29, -14, 0.2, 0, 2.0, 4.6),
-  'zodiac-boteco': buildTwinZone('zodiac-boteco', 'Zodíaco de Boteco', 'ZODÍACO', 'roletas', -15, -27, 0.15, 0, 2.0, 4.6),
-  'shame-wheel': buildTwinZone('shame-wheel', 'Roda da Vergonha', 'VERGONHA', 'roletas', -29, -27, 0.3, 0, 2.0, 4.6),
+  // 1. Ala das Roletas (NW around -15.5, -14.2) — twin stations side-by-side along X
+  roulette: buildTwinZone('roulette', 'Roleta da Sorte Torta', 'ROLETA', 'roletas', -10.5, -10.0, 0.25, 0, 1.9, 4.3, 1.85),
+  'chaos-roulette': buildTwinZone('chaos-roulette', 'Roleta do Caos', 'CAOS', 'roletas', -20.5, -10.0, 0.2, 0, 1.85, 4.2, 1.85),
+  'zodiac-boteco': buildTwinZone('zodiac-boteco', 'Zodíaco de Boteco', 'ZODÍACO', 'roletas', -10.5, -18.5, 0.15, 0, 1.85, 4.2, 1.85),
+  'shame-wheel': buildTwinZone('shame-wheel', 'Roda da Vergonha', 'VERGONHA', 'roletas', -20.5, -18.5, 0.3, 0, 1.85, 4.2, 1.85),
 
-  // 2. Ala dos Dados & Corridas (NE around 22, -20) — twin stations side-by-side along X
-  'dado-zoeiro': buildTwinZone('dado-zoeiro', 'Dado Zoeiro', 'DADO ZOEIRO', 'dados-corridas', 15, -14, -0.25, 0, 1.9, 4.6),
-  'dados-calcada': buildTwinZone('dados-calcada', 'Dados de Calçada', 'CALÇADA', 'dados-corridas', 29, -14, -0.2, 0, 2.0, 4.6),
-  'dado-mentiroso': buildTwinZone('dado-mentiroso', 'Dado Mentiroso (Perudo)', 'PERUDO', 'dados-corridas', 15, -27, -0.15, 0, 1.9, 4.6),
-  'corrida-caramelos': buildTwinZone('corrida-caramelos', 'Corrida dos Caramelos', 'CARAMELOS', 'dados-corridas', 29, -27, -0.3, 0, 2.1, 4.8),
+  // 2. Ala dos Dados & Corridas (NE around 15.5, -14.2) — twin stations side-by-side along X
+  'dado-zoeiro': buildTwinZone('dado-zoeiro', 'Dado Zoeiro', 'DADO ZOEIRO', 'dados-corridas', 10.5, -10.0, -0.25, 0, 1.8, 4.2, 1.85),
+  'dados-calcada': buildTwinZone('dados-calcada', 'Dados de Calçada', 'CALÇADA', 'dados-corridas', 20.5, -10.0, -0.2, 0, 1.85, 4.2, 1.85),
+  'dado-mentiroso': buildTwinZone('dado-mentiroso', 'Dado Mentiroso (Perudo)', 'PERUDO', 'dados-corridas', 10.5, -18.5, -0.15, 0, 1.8, 4.2, 1.85),
+  'corrida-caramelos': buildTwinZone('corrida-caramelos', 'Corrida dos Caramelos', 'CARAMELOS', 'dados-corridas', 20.5, -18.5, -0.3, 0, 1.9, 4.3, 1.85),
 
-  // 3. Ala das Cartas & Blefe (W around -25, 5) — twin stations side-by-side along Z
-  blackjack: buildTwinZone('blackjack', 'Blackjack do Dono', 'BLACKJACK', 'cartas-blefe', -18, -1, Math.PI / 2, Math.PI / 2, 2.1, 4.8),
-  'truco-relampago': buildTwinZone('truco-relampago', 'Truco Relâmpago', 'TRUCO', 'cartas-blefe', -32, -1, Math.PI / 2, Math.PI / 2, 1.9, 4.6),
-  'poquer-galpao': buildTwinZone('poquer-galpao', 'Pôquer de Galpão (3 Cartas)', 'PÔQUER', 'cartas-blefe', -18, 11, Math.PI * 0.45, Math.PI / 2, 2.0, 4.6),
-  'passa-a-bomba': buildTwinZone('passa-a-bomba', 'Passa a Bomba (Carta Maldita)', 'BOMBA', 'cartas-blefe', -32, 11, Math.PI * 0.45, Math.PI / 2, 1.9, 4.6),
+  // 3. Ala das Cartas & Blefe (W around -16.2, 3.8) — twin stations side-by-side along Z
+  blackjack: buildTwinZone('blackjack', 'Blackjack do Dono', 'BLACKJACK', 'cartas-blefe', -11.5, -0.5, Math.PI / 2, Math.PI / 2, 1.9, 4.3, 1.85),
+  'truco-relampago': buildTwinZone('truco-relampago', 'Truco Relâmpago', 'TRUCO', 'cartas-blefe', -21.0, -0.5, Math.PI / 2, Math.PI / 2, 1.8, 4.2, 1.85),
+  'poquer-galpao': buildTwinZone('poquer-galpao', 'Pôquer de Galpão (3 Cartas)', 'PÔQUER', 'cartas-blefe', -11.5, 8.2, Math.PI * 0.45, Math.PI / 2, 1.85, 4.2, 1.85),
+  'passa-a-bomba': buildTwinZone('passa-a-bomba', 'Passa a Bomba (Carta Maldita)', 'BOMBA', 'cartas-blefe', -21.0, 8.2, Math.PI * 0.45, Math.PI / 2, 1.8, 4.2, 1.85),
 
-  // 4. Ala do Crash, Risco & Timing (E around 25, 5) — twin stations side-by-side along Z
-  rocket: buildTwinZone('rocket', 'Foguete (Crash)', 'FOGUETE', 'crash-timing', 18, -1, -Math.PI / 2, Math.PI / 2, 2.1, 4.8),
-  'campo-minado': buildTwinZone('campo-minado', 'Campo Minado (Mines)', 'MINES', 'crash-timing', 32, -1, -Math.PI / 2, Math.PI / 2, 2.0, 4.6),
-  'plinko-gambiarra': buildTwinZone('plinko-gambiarra', 'Plinko da Gambiarra', 'PLINKO', 'crash-timing', 18, 11, -Math.PI * 0.45, Math.PI / 2, 2.0, 4.6),
-  'torre-engradado': buildTwinZone('torre-engradado', 'Torre de Engradado ("Vai Cair!")', 'TORRE', 'crash-timing', 32, 11, -Math.PI * 0.45, Math.PI / 2, 1.9, 4.6),
+  // 4. Ala do Crash, Risco & Timing (E around 16.2, 3.8) — twin stations side-by-side along Z
+  rocket: buildTwinZone('rocket', 'Foguete (Crash)', 'FOGUETE', 'crash-timing', 11.5, -0.5, -Math.PI / 2, Math.PI / 2, 1.9, 4.3, 1.85),
+  'campo-minado': buildTwinZone('campo-minado', 'Campo Minado (Mines)', 'MINES', 'crash-timing', 21.0, -0.5, -Math.PI / 2, Math.PI / 2, 1.85, 4.2, 1.85),
+  'plinko-gambiarra': buildTwinZone('plinko-gambiarra', 'Plinko da Gambiarra', 'PLINKO', 'crash-timing', 11.5, 8.2, -Math.PI * 0.45, Math.PI / 2, 1.85, 4.2, 1.85),
+  'torre-engradado': buildTwinZone('torre-engradado', 'Torre de Engradado ("Vai Cair!")', 'TORRE', 'crash-timing', 21.0, 8.2, -Math.PI * 0.45, Math.PI / 2, 1.8, 4.2, 1.85),
 
-  // 5. Ala dos Slots, Bar & Habilidade (S around 0, 23) — twin stations side-by-side along X
-  'tigrao-sortudo': buildTwinZone('tigrao-sortudo', 'Tigrão Sortudo', 'TIGRÃO', 'slots-bar', -21, 23, Math.PI * 0.9, 0, 1.9, 4.6),
-  'bichao-3000': buildTwinZone('bichao-3000', 'Bichão 3000 (Slot do Bicho)', 'BICHÃO', 'slots-bar', -7, 23, Math.PI, 0, 1.9, 4.6),
-  'sinuca-boteco': buildTwinZone('sinuca-boteco', 'Sinuca de Boteco (8-Ball Relâmpago)', 'SINUCA', 'slots-bar', 7, 23, Math.PI, 0, 2.1, 4.8),
-  'dardo-no-dono': buildTwinZone('dardo-no-dono', 'Dardo no Dono', 'DARDO', 'slots-bar', 21, 23, -Math.PI * 0.9, 0, 1.9, 4.6),
+  // 5. Ala dos Slots, Bar & Habilidade (S around 0, 15.8) — twin stations side-by-side along X
+  'tigrao-sortudo': buildTwinZone('tigrao-sortudo', 'Tigrão Sortudo', 'TIGRÃO', 'slots-bar', -15.5, 15.8, Math.PI * 0.9, 0, 1.75, 4.2, 1.65),
+  'bichao-3000': buildTwinZone('bichao-3000', 'Bichão 3000 (Slot do Bicho)', 'BICHÃO', 'slots-bar', -5.5, 15.8, Math.PI, 0, 1.75, 4.2, 1.65),
+  'sinuca-boteco': buildTwinZone('sinuca-boteco', 'Sinuca de Boteco (8-Ball Relâmpago)', 'SINUCA', 'slots-bar', 5.5, 15.8, Math.PI, 0, 1.95, 4.4, 2.05),
+  'dardo-no-dono': buildTwinZone('dardo-no-dono', 'Dardo no Dono', 'DARDO', 'slots-bar', 16.0, 15.8, -Math.PI * 0.9, 0, 1.8, 4.2, 1.75),
 };
 
 /** 6 entrance spawn points around the hall entrance corridor */
 export const SPAWN_POINTS: readonly { x: number; z: number; rotY: number }[] = [
-  { x: -3.5, z: 5.8, rotY: Math.PI },
-  { x: -1.8, z: 6.4, rotY: Math.PI },
-  { x: 0, z: 6.6, rotY: Math.PI },
-  { x: 1.8, z: 6.4, rotY: Math.PI },
-  { x: 3.5, z: 5.8, rotY: Math.PI },
-  { x: 0, z: 5.0, rotY: Math.PI },
+  { x: -2.6, z: 4.9, rotY: Math.PI },
+  { x: -1.3, z: 5.4, rotY: Math.PI },
+  { x: 0, z: 5.6, rotY: Math.PI },
+  { x: 1.3, z: 5.4, rotY: Math.PI },
+  { x: 2.6, z: 4.9, rotY: Math.PI },
+  { x: 0, z: 4.5, rotY: Math.PI },
 ] as const;
 
 /** Rule Cards deck for temporary mid-match twists (GDD Section 5) */
@@ -529,9 +529,9 @@ export const NPC_CATALOG: readonly NpcDef[] = [
         accessory: 'taco-sinuca-neon',
       },
     },
-    homeX: -7,
-    homeZ: 28,
-    patrolRadius: 2.0,
+    homeX: 1.5,
+    homeZ: 17.6,
+    patrolRadius: 1.3,
     facingYaw: Math.PI * 0.85,
     ambientLines: [
       'Passa o giz direito nesse taco antes de rasgar o pano!',
@@ -589,9 +589,9 @@ export const NPC_CATALOG: readonly NpcDef[] = [
         pet: 'tigrinho-pelucia',
       },
     },
-    homeX: -7.5,
-    homeZ: -10,
-    patrolRadius: 2.0,
+    homeX: -6.0,
+    homeZ: -6.2,
+    patrolRadius: 1.5,
     facingYaw: 0.55,
     ambientLines: [
       'Sonhei com o 17 vermelho... ou era o 23 preto? Aposta nos dois!',
@@ -648,8 +648,8 @@ export const NPC_CATALOG: readonly NpcDef[] = [
       },
     },
     homeX: 0,
-    homeZ: 28.2,
-    patrolRadius: 1.0,
+    homeZ: 18.7,
+    patrolRadius: 0.8,
     facingYaw: Math.PI,
     ambientLines: [
       'Dois dedos de Água de Bandido no copo americano, por conta da casa!',
@@ -705,9 +705,9 @@ export const NPC_CATALOG: readonly NpcDef[] = [
         head: 'coroa-papelao',
       },
     },
-    homeX: 6,
-    homeZ: -6,
-    patrolRadius: 3.5,
+    homeX: 4.8,
+    homeZ: -4.8,
+    patrolRadius: 2.0,
     facingYaw: -0.75,
     ambientLines: [
       'Au! *abana o rabo perto do Cofre Central*',
@@ -765,9 +765,9 @@ export const NPC_CATALOG: readonly NpcDef[] = [
         accessory: 'relogio-ouro-falso',
       },
     },
-    homeX: -9,
-    homeZ: 4.5,
-    patrolRadius: 2.0,
+    homeX: -6.6,
+    homeZ: 4.0,
+    patrolRadius: 1.4,
     facingYaw: 1.1,
     ambientLines: [
       '30% de taxa fixa no Dono da Casa? Isso aí é juros de mãe!',

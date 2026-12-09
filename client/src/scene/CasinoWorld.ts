@@ -120,7 +120,7 @@ export class CasinoWorld {
 
   private room: RoomState | null = null;
   private localPlayerId: string | null = null;
-  private localPos = new THREE.Vector3(0, 0, 6.2);
+  private localPos = new THREE.Vector3(0, 0, 5.2);
   private localRotY = Math.PI;
   private localY = 0;
   private verticalVelocity = 0;
@@ -146,7 +146,7 @@ export class CasinoWorld {
   private cameraYaw = 0;
   private fpPitch = -0.04;
   private tpPitch = 0.56;
-  private tpDistance = 11.5;
+  private tpDistance = 8.8;
   private currentLookAt = new THREE.Vector3(0, 1.2, 0);
   private walkBobPhase = 0;
 
@@ -175,9 +175,9 @@ export class CasinoWorld {
     const w = Math.max(container.clientWidth, 320);
     const h = Math.max(container.clientHeight, 240);
 
-    // Bright, luminous Boteco Vegas backdrop & gentle distant fog
-    this.scene.background = new THREE.Color('#241442');
-    this.scene.fog = new THREE.FogExp2('#241442', 0.0045);
+    // Bright, luminous Boteco Vegas backdrop & warm atmospheric depth
+    this.scene.background = new THREE.Color('#1D0F38');
+    this.scene.fog = new THREE.FogExp2('#1D0F38', 0.0075);
 
     this.camera = new THREE.PerspectiveCamera(68, w / h, 0.08, 180);
     this.camera.rotation.order = 'YXZ';
@@ -471,7 +471,7 @@ export class CasinoWorld {
   private readonly onWheel = (e: WheelEvent) => {
     e.preventDefault();
     if (this.cameraMode === 'third-person') {
-      this.tpDistance = THREE.MathUtils.clamp(this.tpDistance + e.deltaY * 0.01, 6.0, 24);
+      this.tpDistance = THREE.MathUtils.clamp(this.tpDistance + e.deltaY * 0.01, 4.5, 13.5);
     }
   };
 
@@ -1331,9 +1331,10 @@ export class CasinoWorld {
     const vertDist = Math.sin(this.tpPitch) * this.tpDistance;
     const camPos = new THREE.Vector3(
       this.currentLookAt.x + Math.sin(this.cameraYaw) * horizDist,
-      this.currentLookAt.y + vertDist,
+      Math.min(7.2, this.currentLookAt.y + vertDist),
       this.currentLookAt.z + Math.cos(this.cameraYaw) * horizDist,
     ).add(shake);
+    camPos.y = Math.min(7.2, camPos.y);
     this.camera.position.copy(camPos);
     this.camera.lookAt(this.currentLookAt);
   }
