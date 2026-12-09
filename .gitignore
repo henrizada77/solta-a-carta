@@ -1,0 +1,13 @@
+node_modules/
+dist/
+shared/dist/
+server/dist/
+client/dist/
+.vite/
+.freebuff/
+coverage/
+.env
+.env.local
+*.log
+.DS_Store
+Thumbs.db
