@@ -1,4 +1,13 @@
-﻿import { type ExtraGameState, type GameTableId } from '@cassino/shared';
+﻿import {
+  clonePoolBalls,
+  computeNpcPoolShot,
+  createInitialPoolRack,
+  findSafeCueSpot,
+  simulatePoolShot,
+  type ExtraGameState,
+  type GameTableId,
+  type PoolBallState,
+} from '@cassino/shared';
 import {
   applyChipDelta,
   applyWinGarnish,
@@ -312,6 +321,7 @@ function handleBichao(
 interface SinucaActive {
   bet: number;
   isAllIn: boolean;
+  balls: PoolBallState[];
   ballsLeft: number;
   eightBallReady: boolean;
   pocketed: number[];
@@ -328,9 +338,12 @@ interface SinucaDuelShot {
   power: number;
   calledPocket: number;
   pocketed: boolean;
+  pocketedIds: number[];
   hitCalled: boolean;
   foul: boolean;
   pocketIndex: number | null;
+  startBalls: PoolBallState[];
+  endBalls: PoolBallState[];
   at: number;
 }
 
@@ -346,6 +359,8 @@ interface SinucaDuel {
   bet: number;
   pot: number;
   turnPlayerId: string | null;
+  groups: Record<string, 'solid' | 'stripe'>;
+  balls: PoolBallState[];
   scores: Record<string, number>;
   shotsTaken: Record<string, number>;
   shotsPerPlayer: number;
@@ -585,6 +600,31 @@ export function handleSinucaPlayerLeft(
   }
 }
 
+function countGroupRemaining(balls: readonly PoolBallState[], group: 'solid' | 'stripe'): number {
+  return balls.filter((b) => b.group === group && !b.pocketed).length;
+}
+
+function countGroupPocketed(balls: readonly PoolBallState[], group: 'solid' | 'stripe'): number {
+  return balls.filter((b) => b.group === group && b.pocketed).length;
+}
+
+function respawnCueIfNeeded(balls: PoolBallState[]): void {
+  const cue = balls.find((b) => b.id === 0);
+  if (cue && cue.pocketed) {
+    const spot = findSafeCueSpot(balls);
+    cue.x = spot.x;
+    cue.y = spot.y;
+    cue.vx = 0;
+    cue.vy = 0;
+    cue.pocketed = false;
+  }
+}
+
+function makeSoloRack(): PoolBallState[] {
+  // Solo mode uses cue + 3 solids + 8-ball so 3+1 balls match 5-shot arcade pacing
+  return createInitialPoolRack().filter((b) => b.group !== 'stripe');
+}
+
 function handleSinucaDuel(
   ctx: ServerContext,
   room: ServerRoom,
@@ -640,15 +680,17 @@ function handleSinucaDuel(
       bet: stake.bet,
       pot: stake.bet * 2,
       turnPlayerId: playerId,
+      groups: { [playerId]: 'solid', [ZE_NPC_ID]: 'stripe' },
+      balls: createInitialPoolRack(),
       scores: { [playerId]: 0, [ZE_NPC_ID]: 0 },
       shotsTaken: { [playerId]: 0, [ZE_NPC_ID]: 0 },
-      shotsPerPlayer: 3,
+      shotsPerPlayer: 8,
       roundsPlayed: 0,
       lastShot: null,
       lastShotSeq: 0,
       winnerId: null,
       winnerName: null,
-      headline: `X1 vs ${ZE_NPC_NAME}! "Prepara o bolso que hoje eu tô de giz novo!"`,
+      headline: `X1 vs ${ZE_NPC_NAME}! Você joga nas LISAS e o Zé nas LISTRADAS — mate a Bola 8!`,
       createdAt: Date.now(),
       startedAt: Date.now(),
     };
@@ -733,9 +775,11 @@ function handleSinucaDuel(
       bet: stake.bet,
       pot: stake.bet * 2,
       turnPlayerId: null,
+      groups: { [playerId]: 'solid', [target.id]: 'stripe' },
+      balls: createInitialPoolRack(),
       scores: {},
       shotsTaken: {},
-      shotsPerPlayer: 3,
+      shotsPerPlayer: 8,
       roundsPlayed: 0,
       lastShot: null,
       lastShotSeq: 0,
@@ -795,13 +839,15 @@ function handleSinucaDuel(
     existing.opponentName = player.name;
     existing.pot = existing.bet * 2;
     existing.turnPlayerId = existing.challengerId;
+    existing.groups = { [existing.challengerId]: 'solid', [playerId]: 'stripe' };
+    existing.balls = createInitialPoolRack();
     existing.scores = { [existing.challengerId]: 0, [playerId]: 0 };
     existing.shotsTaken = { [existing.challengerId]: 0, [playerId]: 0 };
     existing.roundsPlayed = 0;
     existing.lastShot = null;
     existing.lastShotSeq = 0;
     existing.startedAt = Date.now();
-    existing.headline = `X1 começou: ${existing.challengerName} x ${player.name}!`;
+    existing.headline = `X1 valendo ${existing.pot} 🪙: ${existing.challengerName} (Lisas) x ${player.name} (Listradas)!`;
     state.phase = 'active';
 
     pushFeed(
@@ -908,28 +954,48 @@ function handleSinucaDuel(
       return { ok: false, error: `Calma no taco! É a vez de ${current}.` };
     }
 
-    const power = Math.min(1, Math.max(0.05, Number(data.power ?? 0.6)));
+    const power = Math.min(1, Math.max(0.08, Number(data.power ?? 0.6)));
     const angle = Number(data.angle ?? 0);
     const calledPocket = Math.min(5, Math.max(0, Math.trunc(Number(data.calledPocket ?? 0))));
 
-    const foul = power > 0.94 || power < 0.14 ? Math.random() < 0.65 : Math.random() < 0.06;
-    const inSweetSpot = power >= 0.32 && power <= 0.86;
-    const pocketChance = foul ? 0 : inSweetSpot ? 0.74 : 0.42;
-    const pocketed = Math.random() < pocketChance;
+    const shooterGroup = existing.groups[playerId] ?? 'solid';
+    const oppGroup: 'solid' | 'stripe' = shooterGroup === 'solid' ? 'stripe' : 'solid';
+    const remainingBefore = countGroupRemaining(existing.balls, shooterGroup);
 
-    let pocketIndex: number | null = null;
-    let hitCalled = false;
-    if (pocketed) {
-      const angleAlign = Math.abs(Math.sin(angle * 0.5)) < 0.85;
-      hitCalled = angleAlign && Math.random() < 0.65;
-      pocketIndex = hitCalled
-        ? calledPocket
-        : (calledPocket + 1 + Math.floor(Math.random() * 5)) % 6;
+    const startBalls = clonePoolBalls(existing.balls);
+    respawnCueIfNeeded(startBalls);
+    const sim = simulatePoolShot(startBalls, angle, power);
+    respawnCueIfNeeded(sim.endBalls);
+    existing.balls = sim.endBalls;
+
+    const myGroupPocketed = sim.pocketedIds.filter(
+      (id) => startBalls.find((b) => b.id === id)?.group === shooterGroup,
+    );
+    const oppGroupPocketed = sim.pocketedIds.filter(
+      (id) => startBalls.find((b) => b.id === id)?.group === oppGroup,
+    );
+    const eightPocketed = sim.pocketedIds.includes(8);
+    const firstHitBall =
+      sim.firstHitId !== null ? startBalls.find((b) => b.id === sim.firstHitId) : undefined;
+    const hitWrongFirst =
+      firstHitBall !== undefined &&
+      firstHitBall.group !== shooterGroup &&
+      !(remainingBefore === 0 && firstHitBall.group === 'eight');
+    const foul = sim.scratched || sim.firstHitId === null || (hitWrongFirst && myGroupPocketed.length === 0);
+
+    const pocketedOwn = myGroupPocketed.length > 0 && !foul;
+    const primaryPocketId =
+      myGroupPocketed[0] ?? sim.pocketedIds.find((id) => id !== 0) ?? null;
+    const pocketIndex =
+      primaryPocketId !== null ? (sim.pocketMap[primaryPocketId] ?? null) : null;
+    const hitCalled = pocketIndex !== null && pocketIndex === calledPocket;
+
+    existing.shotsTaken[playerId] = (existing.shotsTaken[playerId] ?? 0) + 1;
+    existing.scores[playerId] = countGroupPocketed(existing.balls, shooterGroup);
+    if (opponentId) {
+      existing.scores[opponentId] = countGroupPocketed(existing.balls, oppGroup);
     }
 
-    const points = pocketed ? (hitCalled ? 2 : 1) : 0;
-    existing.scores[playerId] = (existing.scores[playerId] ?? 0) + points;
-    existing.shotsTaken[playerId] = (existing.shotsTaken[playerId] ?? 0) + 1;
     existing.lastShotSeq += 1;
     const shot: SinucaDuelShot = {
       shotId: existing.lastShotSeq,
@@ -938,117 +1004,228 @@ function handleSinucaDuel(
       angle: Number(angle.toFixed(3)),
       power: Number(power.toFixed(2)),
       calledPocket,
-      pocketed,
+      pocketed: myGroupPocketed.length > 0 || eightPocketed,
+      pocketedIds: sim.pocketedIds,
       hitCalled,
       foul,
       pocketIndex,
+      startBalls,
+      endBalls: clonePoolBalls(existing.balls),
       at: Date.now(),
     };
     existing.lastShot = shot;
 
-    const headline = pocketed
-      ? hitCalled
-        ? `CHAMOU E MATOU! ${player.name} fez 2 pontos na caçapa #${pocketIndex! + 1}!`
-        : `Bola na caçapa #${pocketIndex! + 1}! ${player.name} fez 1 ponto.`
-      : foul
-        ? `FALTA! ${player.name} raspou o giz e a branca foi passear.`
-        : `${player.name} quase! Passou tirando tinta.`;
-
-    // NPC Zé da Sinuca counter-shot immediately after player's shot
-    if (opponentId === ZE_NPC_ID) {
-      const zePower = Number((0.45 + Math.random() * 0.35).toFixed(2));
-      const zeAngle = Number(((Math.random() - 0.5) * 2.2).toFixed(3));
-      const zeCalledPocket = Math.floor(Math.random() * 6);
-      const zePocketed = Math.random() < 0.6;
-      const zeHitCalled = zePocketed && Math.random() < 0.35;
-      const zeFoul = !zePocketed && Math.random() < 0.08;
-      const zePocketIndex = zePocketed
-        ? zeHitCalled
-          ? zeCalledPocket
-          : (zeCalledPocket + 1 + Math.floor(Math.random() * 5)) % 6
-        : null;
-      const zePoints = zePocketed ? (zeHitCalled ? 2 : 1) : 0;
-
-      existing.scores[ZE_NPC_ID] = (existing.scores[ZE_NPC_ID] ?? 0) + zePoints;
-      existing.shotsTaken[ZE_NPC_ID] = (existing.shotsTaken[ZE_NPC_ID] ?? 0) + 1;
-      existing.lastShotSeq += 1;
-
-      const zeShot: SinucaDuelShot = {
-        shotId: existing.lastShotSeq,
-        shooterId: ZE_NPC_ID,
-        shooterName: ZE_NPC_NAME,
-        angle: zeAngle,
-        power: zePower,
-        calledPocket: zeCalledPocket,
-        pocketed: zePocketed,
-        hitCalled: zeHitCalled,
-        foul: zeFoul,
-        pocketIndex: zePocketIndex,
-        at: Date.now(),
-      };
-
-      const zeLine = zePocketed ? pickRandom(ZE_HIT_LINES) : pickRandom(ZE_MISS_LINES);
-      const pScore = existing.scores[playerId] ?? 0;
-      const zScore = existing.scores[ZE_NPC_ID] ?? 0;
-      const pShots = existing.shotsTaken[playerId] ?? 0;
-      const zShots = existing.shotsTaken[ZE_NPC_ID] ?? 0;
-      existing.roundsPlayed = Math.min(pShots, zShots);
-      existing.headline = `${zeLine} (${pScore} x ${zScore})`;
-
-      const sharedDetails: Record<string, unknown> = {
-        duelShot: shot as unknown as Record<string, unknown>,
-        zeShot: zeShot as unknown as Record<string, unknown>,
-        angle: shot.angle,
-        power: shot.power,
-        calledPocket,
-        pocketedThisShot: pocketed,
-        pocketIndex,
-        hitCalled,
-        foul,
-        scores: existing.scores,
-        turnPlayerId: playerId,
-      };
-
-      const npcRoundsDone =
-        existing.roundsPlayed >= existing.shotsPerPlayer && pShots === zShots;
-
-      if (npcRoundsDone && pScore !== zScore) {
-        const winnerId = pScore > zScore ? playerId : ZE_NPC_ID;
-        const winnerName = winnerId === playerId ? player.name : ZE_NPC_NAME;
+    // 8-Ball Immediate Win / Loss Check
+    if (eightPocketed) {
+      const legalEightWin = remainingBefore === 0 && !sim.scratched;
+      if (legalEightWin) {
+        existing.scores[playerId] = 4;
         return finishSinucaDuel(
           ctx,
           room,
           state,
           existing,
-          winnerId,
-          `X1 vs ZÉ: ${winnerName} venceu ${pScore} x ${zScore} (${existing.pot} 🪙)!`,
+          playerId,
+          `🎱 BOLA 8 NA CAÇAPA! ${player.name} limpou a mesa e faturou ${existing.pot} 🪙!`,
+          playerId,
+          {
+            duelShot: shot as unknown as Record<string, unknown>,
+            startBalls,
+            endBalls: shot.endBalls,
+            pocketedIds: sim.pocketedIds,
+            scratched: sim.scratched,
+            chalkTip: true,
+          },
+        );
+      }
+
+      if (opponentId) {
+        const oppName = opponentId === ZE_NPC_ID ? ZE_NPC_NAME : (room.state.players[opponentId]?.name ?? 'Adversário');
+        return finishSinucaDuel(
+          ctx,
+          room,
+          state,
+          existing,
+          opponentId,
+          `💀 BOLA 8 PREMATURA / FALTA! ${player.name} entregou o pote de ${existing.pot} 🪙 pra ${oppName}!`,
+          playerId,
+          {
+            duelShot: shot as unknown as Record<string, unknown>,
+            startBalls,
+            endBalls: shot.endBalls,
+            pocketedIds: sim.pocketedIds,
+            scratched: sim.scratched,
+            chalkTip: true,
+          },
+        );
+      }
+    }
+
+    const keepTurn = pocketedOwn && !foul;
+    const headline = foul
+      ? sim.scratched
+        ? `FALTA! ${player.name} matou a branca — passa a vez!`
+        : `FALTA! ${player.name} não acertou bola do seu grupo — passa a vez!`
+      : pocketedOwn
+        ? `BOA! ${player.name} encaçapou (${myGroupPocketed.length}) e continua no taco!`
+        : oppGroupPocketed.length > 0
+          ? `${player.name} ajudou o adversário e perdeu a vez!`
+          : `${player.name} bateu firme, mas não caiu. Passa a vez!`;
+
+    // If playing vs Zé da Sinuca: keep turn on legal pot, else simulate Zé's physics turn!
+    if (opponentId === ZE_NPC_ID) {
+      if (keepTurn) {
+        existing.turnPlayerId = playerId;
+        existing.headline = headline;
+        state.phase = 'active';
+        const result = {
+          ok: true,
+          won: true,
+          bet: existing.bet,
+          payout: 0,
+          net: 0,
+          headline,
+          details: {
+            duelShot: shot as unknown as Record<string, unknown>,
+            zeShots: [],
+            startBalls,
+            endBalls: shot.endBalls,
+            angle: shot.angle,
+            power: shot.power,
+            pocketedIds: sim.pocketedIds,
+            pocketedThisShot: true,
+            pocketIndex,
+            hitCalled,
+            foul: false,
+            scratched: sim.scratched,
+            scores: existing.scores,
+            turnPlayerId: playerId,
+            chalkTip: true,
+          },
+        };
+        state.lastResult = result;
+        emitExtraState(ctx, room, 'sinuca-boteco', state);
+        return { ok: true, data: { result, state } };
+      }
+
+      // Zé da Sinuca's turn (can chain up to 2 shots if he legally sinks a stripe!)
+      const zeShots: SinucaDuelShot[] = [];
+      let zeLine = '';
+      let zeFinishedWinner: string | null = null;
+      let zeFinishHeadline = '';
+
+      for (let zTurn = 0; zTurn < 2; zTurn++) {
+        const zeStart = clonePoolBalls(existing.balls);
+        respawnCueIfNeeded(zeStart);
+        const zeRemain = countGroupRemaining(zeStart, 'stripe');
+        const aiPlan = computeNpcPoolShot(zeStart, zeRemain === 0 ? 'eight' : 'stripe');
+        const zeSim = simulatePoolShot(zeStart, aiPlan.angle, aiPlan.power);
+        respawnCueIfNeeded(zeSim.endBalls);
+        existing.balls = zeSim.endBalls;
+
+        const zeOwn = zeSim.pocketedIds.filter(
+          (id) => zeStart.find((b) => b.id === id)?.group === 'stripe',
+        );
+        const zeEight = zeSim.pocketedIds.includes(8);
+        const zeFirst =
+          zeSim.firstHitId !== null ? zeStart.find((b) => b.id === zeSim.firstHitId) : undefined;
+        const zeWrongFirst =
+          zeFirst !== undefined &&
+          zeFirst.group !== 'stripe' &&
+          !(zeRemain === 0 && zeFirst.group === 'eight');
+        const zeFoul =
+          zeSim.scratched || zeSim.firstHitId === null || (zeWrongFirst && zeOwn.length === 0);
+        const zePocketedOwn = zeOwn.length > 0 && !zeFoul;
+        const zePId = zeOwn[0] ?? zeSim.pocketedIds.find((id) => id !== 0) ?? null;
+        const zePocketIdx = zePId !== null ? (zeSim.pocketMap[zePId] ?? null) : null;
+
+        existing.shotsTaken[ZE_NPC_ID] = (existing.shotsTaken[ZE_NPC_ID] ?? 0) + 1;
+        existing.scores[playerId] = countGroupPocketed(existing.balls, 'solid');
+        existing.scores[ZE_NPC_ID] = countGroupPocketed(existing.balls, 'stripe');
+        existing.lastShotSeq += 1;
+
+        const zShot: SinucaDuelShot = {
+          shotId: existing.lastShotSeq,
+          shooterId: ZE_NPC_ID,
+          shooterName: ZE_NPC_NAME,
+          angle: aiPlan.angle,
+          power: aiPlan.power,
+          calledPocket: aiPlan.calledPocket,
+          pocketed: zeOwn.length > 0 || zeEight,
+          pocketedIds: zeSim.pocketedIds,
+          hitCalled: zePocketIdx !== null && zePocketIdx === aiPlan.calledPocket,
+          foul: zeFoul,
+          pocketIndex: zePocketIdx,
+          startBalls: zeStart,
+          endBalls: clonePoolBalls(existing.balls),
+          at: Date.now(),
+        };
+        zeShots.push(zShot);
+        existing.lastShot = zShot;
+
+        if (zeEight) {
+          if (zeRemain === 0 && !zeSim.scratched) {
+            existing.scores[ZE_NPC_ID] = 4;
+            zeFinishedWinner = ZE_NPC_ID;
+            zeFinishHeadline = `🎱 ${ZE_NPC_NAME} encaçapou a Bola 8 e levou ${existing.pot} 🪙!`;
+          } else {
+            zeFinishedWinner = playerId;
+            zeFinishHeadline = `😂 ${ZE_NPC_NAME} matou a Bola 8 antes da hora! ${player.name} levou ${existing.pot} 🪙!`;
+          }
+          break;
+        }
+
+        zeLine = zePocketedOwn ? pickRandom(ZE_HIT_LINES) : pickRandom(ZE_MISS_LINES);
+        if (!zePocketedOwn) break;
+      }
+
+      const pScore = existing.scores[playerId] ?? 0;
+      const zScore = existing.scores[ZE_NPC_ID] ?? 0;
+      existing.roundsPlayed += 1;
+
+      const sharedDetails: Record<string, unknown> = {
+        duelShot: shot as unknown as Record<string, unknown>,
+        zeShot: zeShots[0] as unknown as Record<string, unknown> | undefined,
+        zeShots: zeShots as unknown as Array<Record<string, unknown>>,
+        startBalls,
+        endBalls: clonePoolBalls(existing.balls),
+        angle: shot.angle,
+        power: shot.power,
+        calledPocket,
+        pocketedIds: sim.pocketedIds,
+        pocketedThisShot: pocketedOwn,
+        pocketIndex,
+        hitCalled,
+        foul,
+        scratched: sim.scratched,
+        scores: existing.scores,
+        turnPlayerId: playerId,
+        chalkTip: true,
+      };
+
+      if (zeFinishedWinner) {
+        return finishSinucaDuel(
+          ctx,
+          room,
+          state,
+          existing,
+          zeFinishedWinner,
+          zeFinishHeadline,
           playerId,
           sharedDetails,
         );
       }
 
-      if (npcRoundsDone && pShots >= 6 && pScore === zScore) {
-        return drawSinucaDuel(
-          ctx,
-          room,
-          state,
-          existing,
-          `EMPATE ÉPICO ${pScore} x ${zScore}! Zé da Sinuca devolveu a aposta (${existing.bet} 🪙)!`,
-          sharedDetails,
-        );
-      }
-
       existing.turnPlayerId = playerId;
+      existing.headline = `${zeLine} (${pScore} x ${zScore})`;
       state.phase = 'active';
       const result = {
         ok: true,
-        won: pocketed,
+        won: pocketedOwn,
         bet: existing.bet,
         payout: 0,
         net: 0,
-        headline: npcRoundsDone
-          ? `${zeLine} EMPATE ${pScore} x ${zScore} — MORTE SÚBITA!`
-          : `${headline} | ${zeLine}`,
+        headline: `${headline} | ${zeLine}`,
         details: sharedDetails,
       };
       state.lastResult = result;
@@ -1056,67 +1233,34 @@ function handleSinucaDuel(
       return { ok: true, data: { result, state } };
     }
 
-    const duelOpponentId = existing.opponentId;
-    const challengerShots = existing.shotsTaken[existing.challengerId] ?? 0;
-    const opponentShots = duelOpponentId ? existing.shotsTaken[duelOpponentId] ?? 0 : 0;
-    const challengerScore = existing.scores[existing.challengerId] ?? 0;
-    const opponentScore = duelOpponentId ? existing.scores[duelOpponentId] ?? 0 : 0;
-    existing.roundsPlayed = Math.min(challengerShots, opponentShots);
-
-    const roundsDone =
-      existing.roundsPlayed >= existing.shotsPerPlayer &&
-      challengerShots === opponentShots;
-
-    if (roundsDone && duelOpponentId && challengerScore !== opponentScore) {
-      const winnerId = challengerScore > opponentScore ? existing.challengerId : duelOpponentId;
-      const winnerName = room.state.players[winnerId]?.name ?? 'Vencedor';
-      return finishSinucaDuel(
-        ctx,
-        room,
-        state,
-        existing,
-        winnerId,
-        `X1 DE SINUCA: ${winnerName} venceu ${challengerScore} x ${opponentScore} e levou ${existing.pot} 🪙!`,
-        playerId,
-      );
-    }
-
-    if (roundsDone && challengerShots >= 6 && challengerScore === opponentScore) {
-      return drawSinucaDuel(
-        ctx,
-        room,
-        state,
-        existing,
-        `EMPATE ÉPICO ${challengerScore} x ${opponentScore}! Apostas devolvidas (${existing.bet} 🪙 cada)!`,
-        {
-          duelShot: shot as unknown as Record<string, unknown>,
-          scores: existing.scores,
-        },
-      );
-    }
-
-    existing.turnPlayerId = opponentId;
+    // PvP X1 turn switch
+    existing.turnPlayerId = keepTurn ? playerId : opponentId;
+    existing.roundsPlayed += keepTurn ? 0 : 1;
+    existing.headline = headline;
     state.phase = 'active';
     const result = {
       ok: true,
-      won: pocketed,
+      won: pocketedOwn,
       bet: existing.bet,
       payout: 0,
       net: 0,
-      headline: roundsDone
-        ? `${headline} EMPATE! MORTE SÚBITA: próximo ponto decide!`
-        : headline,
+      headline,
       details: {
         duelShot: shot as unknown as Record<string, unknown>,
+        startBalls,
+        endBalls: shot.endBalls,
         angle: shot.angle,
         power: shot.power,
         calledPocket,
-        pocketedThisShot: pocketed,
+        pocketedIds: sim.pocketedIds,
+        pocketedThisShot: pocketedOwn,
         pocketIndex,
         hitCalled,
         foul,
+        scratched: sim.scratched,
         scores: existing.scores,
         turnPlayerId: existing.turnPlayerId,
+        chalkTip: true,
       },
     };
     state.lastResult = result;
@@ -1165,9 +1309,11 @@ function handleSinuca(
     );
     if (!stake.ok) return stake;
 
+    const initialBalls = makeSoloRack();
     const active: SinucaActive = {
       bet: stake.bet,
       isAllIn: stake.isAllIn,
+      balls: initialBalls,
       ballsLeft: 3,
       eightBallReady: false,
       pocketed: [],
@@ -1183,12 +1329,14 @@ function handleSinuca(
       bet: stake.bet,
       payout: 0,
       net: 0,
-      headline: 'Sinuca valendo! Mire, chame a caçapa e dê a tacada!',
+      headline: 'Sinuca valendo! Mire com o taco na mesa e dê a tacada!',
       details: {
         cuePower: 0,
         aimAngle: 0,
         chalkTip: true,
+        balls: initialBalls,
         pocketedThisShot: false,
+        pocketedIds: [],
         pocketIndex: null,
         calledPocket: 0,
         hitCalled: false,
@@ -1217,6 +1365,7 @@ function handleSinuca(
     active = {
       bet: stake.bet,
       isAllIn: stake.isAllIn,
+      balls: makeSoloRack(),
       ballsLeft: 3,
       eightBallReady: false,
       pocketed: [],
@@ -1249,6 +1398,7 @@ function handleSinuca(
         aimAngle: 0,
         chalkTip: true,
         pocketedThisShot: false,
+        pocketedIds: [],
         pocketIndex: null,
         calledPocket: 0,
         hitCalled: false,
@@ -1262,67 +1412,110 @@ function handleSinuca(
   }
 
   if (action === 'shoot') {
-    const power = Math.min(1, Math.max(0.05, Number(data.power ?? 0.6)));
+    const power = Math.min(1, Math.max(0.08, Number(data.power ?? 0.6)));
     const angle = Number(data.angle ?? 0);
     const calledPocket = Math.min(5, Math.max(0, Math.trunc(Number(data.calledPocket ?? 0))));
+
+    const startBalls = clonePoolBalls(active.balls);
+    respawnCueIfNeeded(startBalls);
+    const sim = simulatePoolShot(startBalls, angle, power);
+    respawnCueIfNeeded(sim.endBalls);
+    active.balls = sim.endBalls;
+
+    const solidsPocketed = sim.pocketedIds.filter((id) => id === 1 || id === 2 || id === 3);
+    const eightPocketed = sim.pocketedIds.includes(8);
+    const foul = sim.scratched || sim.firstHitId === null;
+
     active.shotsLeft -= 1;
 
-    // Sweet-spot power 0.35..0.85 gives high accuracy; extreme power risks foul
-    const foul = power > 0.94 || power < 0.14 ? Math.random() < 0.65 : Math.random() < 0.06;
-    const inSweetSpot = power >= 0.32 && power <= 0.86;
-    const pocketChance = foul ? 0 : inSweetSpot ? 0.74 : 0.42;
-    const pocketedThisShot = Math.random() < pocketChance;
-
-    let pocketIndex: number | null = null;
-    let hitCalled = false;
-
-    if (pocketedThisShot) {
-      // Slight angle alignment factor toward calledPocket
-      const angleAlign = Math.abs(Math.sin(angle * 0.5)) < 0.85;
-      hitCalled = angleAlign && Math.random() < 0.65;
-      pocketIndex = hitCalled
-        ? calledPocket
-        : (calledPocket + 1 + Math.floor(Math.random() * 5)) % 6;
-
-      if (!active.eightBallReady) {
-        active.ballsLeft = Math.max(0, active.ballsLeft - 1);
-        active.pocketed.push(active.ballsLeft + 1);
-        active.multiplier = Number((active.multiplier + (hitCalled ? 0.85 : 0.45)).toFixed(2));
-        if (active.ballsLeft === 0) {
-          active.eightBallReady = true;
-        }
-      } else {
-        // Sunk the 8-ball!
-        active.multiplier = Number((active.multiplier + (hitCalled ? 1.8 : 1.2)).toFixed(2));
-        const payout = Math.round(active.bet * active.multiplier);
-        const mult = active.multiplier;
+    // Early 8-ball bust or 8-ball scratch
+    if (eightPocketed) {
+      const legalEightWin = active.eightBallReady && !sim.scratched;
+      if (!legalEightWin) {
         delete state.activePlayers[playerId];
-
         return settleExtraGame(ctx, room, player, 'sinuca-boteco', state, {
           bet: active.bet,
-          payout,
+          payout: 0,
           isAllIn: active.isAllIn,
-          multiplier: mult,
-          headline: `BOLA 8 NA CAÇAPA #${pocketIndex + 1}! REI DO TACO! Levou ${payout} 🪙 (${mult}x)!`,
+          multiplier: 0,
+          headline: sim.scratched
+            ? '💀 FALTA NA BOLA 8! Branca caiu junto e zerou a mesa!'
+            : '💀 MATOU A BOLA 8 ANTES DA HORA! Perdeu a aposta!',
           details: {
             cuePower: Number(power.toFixed(2)),
             aimAngle: Number(angle.toFixed(3)),
             chalkTip: true,
+            startBalls,
+            endBalls: clonePoolBalls(active.balls),
+            pocketedIds: sim.pocketedIds,
             pocketedThisShot: true,
-            pocketIndex,
+            pocketIndex: sim.pocketMap[8] ?? null,
             calledPocket,
-            hitCalled,
-            foul: false,
-            ballsLeft: 0,
-            eightBallReady: true,
-            shotsLeft: active.shotsLeft,
-            multiplier: mult,
+            hitCalled: false,
+            foul: true,
+            scratched: sim.scratched,
+            ballsLeft: active.ballsLeft,
+            eightBallReady: active.eightBallReady,
+            shotsLeft: 0,
+            multiplier: 0,
           },
         });
       }
-    } else if (foul) {
-      active.multiplier = Math.max(0, Number((active.multiplier - 0.2).toFixed(2)));
+
+      const pocketIndex = sim.pocketMap[8] ?? 0;
+      const hitCalled = pocketIndex === calledPocket;
+      active.multiplier = Number((active.multiplier + (hitCalled ? 2.2 : 1.6)).toFixed(2));
+      const payout = Math.round(active.bet * active.multiplier);
+      const mult = active.multiplier;
+      delete state.activePlayers[playerId];
+
+      return settleExtraGame(ctx, room, player, 'sinuca-boteco', state, {
+        bet: active.bet,
+        payout,
+        isAllIn: active.isAllIn,
+        multiplier: mult,
+        headline: `🎱 BOLA 8 NA CAÇAPA #${pocketIndex + 1}! REI DO TACO! Levou ${payout} 🪙 (${mult}x)!`,
+        details: {
+          cuePower: Number(power.toFixed(2)),
+          aimAngle: Number(angle.toFixed(3)),
+          chalkTip: true,
+          startBalls,
+          endBalls: clonePoolBalls(active.balls),
+          pocketedIds: sim.pocketedIds,
+          pocketedThisShot: true,
+          pocketIndex,
+          calledPocket,
+          hitCalled,
+          foul: false,
+          scratched: false,
+          ballsLeft: 0,
+          eightBallReady: true,
+          shotsLeft: active.shotsLeft,
+          multiplier: mult,
+        },
+      });
     }
+
+    let pocketIndex: number | null = null;
+    let hitCalled = false;
+    if (solidsPocketed.length > 0 && !foul) {
+      for (const id of solidsPocketed) {
+        if (!active.pocketed.includes(id)) active.pocketed.push(id);
+        const pIdx = sim.pocketMap[id] ?? 0;
+        if (pocketIndex === null) pocketIndex = pIdx;
+        const calledBonus = pIdx === calledPocket;
+        if (calledBonus) hitCalled = true;
+        active.multiplier = Number((active.multiplier + (calledBonus ? 0.85 : 0.55)).toFixed(2));
+      }
+      active.ballsLeft = countGroupRemaining(active.balls, 'solid');
+      if (active.ballsLeft === 0) {
+        active.eightBallReady = true;
+      }
+    } else if (foul) {
+      active.multiplier = Math.max(0, Number((active.multiplier - 0.15).toFixed(2)));
+    }
+
+    const pocketedThisShot = solidsPocketed.length > 0 && !foul;
 
     if (active.shotsLeft <= 0) {
       const payout = Math.round(active.bet * active.multiplier);
@@ -1339,16 +1532,20 @@ function handleSinuca(
         headline:
           payout > 0
             ? `Fim das tacadas! Encaçapou até ${mult}x (${payout} 🪙)!`
-            : 'Raspou o giz e furou todas! O Dono riu da sua tacada!',
+            : 'Raspou o giz e não matou nenhuma! O Dono riu!',
         details: {
           cuePower: Number(power.toFixed(2)),
           aimAngle: Number(angle.toFixed(3)),
           chalkTip: true,
+          startBalls,
+          endBalls: clonePoolBalls(active.balls),
+          pocketedIds: sim.pocketedIds,
           pocketedThisShot,
           pocketIndex,
           calledPocket,
           hitCalled,
           foul,
+          scratched: sim.scratched,
           ballsLeft,
           eightBallReady,
           shotsLeft: 0,
@@ -1366,21 +1563,27 @@ function handleSinuca(
       net: Math.round(active.bet * active.multiplier) - active.bet,
       multiplier: active.multiplier,
       headline: foul
-        ? `FALTA! Bola branca na caçapa! (${active.shotsLeft} tacadas restantes)`
+        ? sim.scratched
+          ? `FALTA! Branca caiu na caçapa! (${active.shotsLeft} tacadas restantes)`
+          : `FALTA! Tacada no vazio sem acertar bola! (${active.shotsLeft} tacadas)`
         : pocketedThisShot
           ? hitCalled
             ? `CHAMOU E MATOU NA CAÇAPA #${pocketIndex! + 1}! (${active.multiplier}x)`
-            : `Bola na caçapa #${pocketIndex! + 1}! (${active.multiplier}x)`
-          : `Quase! Passou tirando tinta! (${active.shotsLeft} tacadas restantes)`,
+            : `Matou ${solidsPocketed.length} bola(s)! (${active.multiplier}x)`
+          : `Passou tirando tinta! (${active.shotsLeft} tacadas restantes)`,
       details: {
         cuePower: Number(power.toFixed(2)),
         aimAngle: Number(angle.toFixed(3)),
         chalkTip: true,
+        startBalls,
+        endBalls: clonePoolBalls(active.balls),
+        pocketedIds: sim.pocketedIds,
         pocketedThisShot,
         pocketIndex,
         calledPocket,
         hitCalled,
         foul,
+        scratched: sim.scratched,
         ballsLeft: active.ballsLeft,
         eightBallReady: active.eightBallReady,
         shotsLeft: active.shotsLeft,

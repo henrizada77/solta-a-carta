@@ -26,6 +26,7 @@ import {
 import { dispatchExtraGameAction } from './games/extraDispatcher.js';
 import { cashoutRocket, placeRocketBet } from './games/rocket.js';
 import { placeRouletteBet } from './games/roulette.js';
+import { addJukeboxTrack, handleJukeboxEnded, voteSkipJukebox } from './jukebox.js';
 import { startMatchLoops, submitVaultChoice, voteRuleCard } from './matchLoop.js';
 import { RoomManager } from './roomManager.js';
 import type { ServerContext, ServerRoom } from './types.js';
@@ -273,6 +274,31 @@ io.on('connection', (socket) => {
       return;
     }
     reply(socket, cb, voteRuleCard(ctx, found.room, found.playerId, accept));
+  });
+
+  socket.on('jukebox:add', async ({ urlOrId, title }, cb) => {
+    const found = roomManager.getRoomBySocket(socket.id);
+    if (!found) {
+      reply(socket, cb, { ok: false, error: 'Você não está em uma sala.' });
+      return;
+    }
+    const res = await addJukeboxTrack(ctx, found.room, found.playerId, urlOrId, title);
+    reply(socket, cb, res);
+  });
+
+  socket.on('jukebox:skip', (cb) => {
+    const found = roomManager.getRoomBySocket(socket.id);
+    if (!found) {
+      reply(socket, cb, { ok: false, error: 'Você não está em uma sala.' });
+      return;
+    }
+    reply(socket, cb, voteSkipJukebox(ctx, found.room, found.playerId));
+  });
+
+  socket.on('jukebox:ended', ({ trackId }) => {
+    const found = roomManager.getRoomBySocket(socket.id);
+    if (!found) return;
+    handleJukeboxEnded(ctx, found.room, trackId);
   });
 
   socket.on('disconnect', () => {

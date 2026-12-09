@@ -12,9 +12,9 @@ import {
   TorreEngradadoPanel,
 } from './RiskTimingPanels';
 import { DardoNoDonoPanel } from './DardoNoDonoPanel';
+import { SinucaMinigamePanel } from './SinucaMinigamePanel';
 import {
   Bichao3000Panel,
-  SinucaBotecoPanel,
   TigraoSortudoPanel,
 } from './SlotsBarPanels';
 import {
@@ -52,7 +52,7 @@ const PANEL_REGISTRY: Record<ExtraGameId, PanelFactory> = {
   // 5. Ala dos Slots, Bar & Habilidade
   'tigrao-sortudo': () => new TigraoSortudoPanel(),
   'bichao-3000': () => new Bichao3000Panel(),
-  'sinuca-boteco': () => new SinucaBotecoPanel(),
+  'sinuca-boteco': () => new SinucaMinigamePanel(),
   'dardo-no-dono': () => new DardoNoDonoPanel(),
 };
 

@@ -22,6 +22,7 @@ export interface HudCallbacks {
   onOpenLoans: () => void;
   onOpenMinimap: () => void;
   onOpenMirror: () => void;
+  onOpenJukebox: () => void;
   onInteractNpc: (npcId: string) => void;
   onToggleCamera: () => void;
   onSendEmote: (emoteId: string) => void;
@@ -53,6 +54,7 @@ export class HudOverlay {
 
   private nearbyTable: GameTableId | null = null;
   private nearbyMirror = false;
+  private nearbyJukebox = false;
   private nearbyNpcId: string | null = null;
   private cameraMode: 'first-person' | 'third-person' = 'first-person';
   private lastRoom: RoomState | null = null;
@@ -72,6 +74,7 @@ export class HudOverlay {
   private elRoomCodeBtn!: HTMLButtonElement;
   private elMinimapBtn!: HTMLButtonElement;
   private elMirrorBtn!: HTMLButtonElement;
+  private elJukeboxBtn!: HTMLButtonElement;
   private elCameraBtn!: HTMLButtonElement;
   private elMuteBtn!: HTMLButtonElement;
   private elStartBtn!: HTMLButtonElement;
@@ -84,6 +87,7 @@ export class HudOverlay {
   private elLoansBtn!: HTMLButtonElement;
   private elSitPrompt!: HTMLButtonElement;
   private elMirrorPrompt!: HTMLButtonElement;
+  private elJukeboxPrompt!: HTMLButtonElement;
   private elNpcPrompt!: HTMLButtonElement;
   private elLeaveBtn!: HTMLButtonElement;
 
@@ -132,6 +136,11 @@ export class HudOverlay {
 
   public setNearbyMirror(near: boolean): void {
     this.nearbyMirror = near;
+    this.refreshInteractPrompts();
+  }
+
+  public setNearbyJukebox(near: boolean): void {
+    this.nearbyJukebox = near;
     this.refreshInteractPrompts();
   }
 
@@ -266,6 +275,13 @@ export class HudOverlay {
     const activeLoansCount = room.loans.filter((l) => l.status === 'active').length;
     this.elLoansBtn.textContent = activeLoansCount > 0 ? `💸 Dívidas (${activeLoansCount})` : '💸 Dívidas';
 
+    if (this.elJukeboxBtn) {
+      const curTrack = room.jukebox?.current;
+      this.elJukeboxBtn.textContent = curTrack
+        ? `🎵 ${curTrack.title.slice(0, 18)}${curTrack.title.length > 18 ? '…' : ''}`
+        : '🎵 Jukebox';
+    }
+
     this.refreshInteractPrompts();
     this.renderPlayersList(Object.values(room.players), localPlayerId);
     this.renderLiveRanking(Object.values(room.players), localPlayerId);
@@ -338,6 +354,7 @@ export class HudOverlay {
     if (seated) {
       this.elSitPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
       this.elLeaveBtn.classList.remove('hidden');
       this.elLeaveBtn.textContent = `Levantar (${TABLE_POSITIONS[seated]?.label ?? seated})`;
@@ -351,6 +368,7 @@ export class HudOverlay {
       const npcName = npc?.name ?? this.nearbyNpcId;
       this.elSitPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.remove('hidden');
       this.elNpcPrompt.textContent = `E • Resenhar com ${npcName}`;
       this.elReticle.className = 'fp-reticle npc';
@@ -359,13 +377,23 @@ export class HudOverlay {
     } else if (this.nearbyMirror) {
       this.elSitPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.remove('hidden');
       this.elReticle.className = 'fp-reticle mirror';
       this.elCrosshairLabel.className = 'fp-crosshair-label mirror';
       this.elCrosshairLabel.textContent = '[E] Abrir Camarim';
+    } else if (this.nearbyJukebox) {
+      this.elSitPrompt.classList.add('hidden');
+      this.elNpcPrompt.classList.add('hidden');
+      this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.remove('hidden');
+      this.elReticle.className = 'fp-reticle mirror';
+      this.elCrosshairLabel.className = 'fp-crosshair-label mirror';
+      this.elCrosshairLabel.textContent = '[E] Abrir Jukebox do Bar';
     } else if (this.nearbyTable) {
       const label = TABLE_POSITIONS[this.nearbyTable]?.label ?? this.nearbyTable;
       this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
       this.elSitPrompt.classList.remove('hidden');
       this.elSitPrompt.textContent = `E • Jogar ${label}`;
@@ -375,6 +403,7 @@ export class HudOverlay {
     } else {
       this.elSitPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
       this.elReticle.className = 'fp-reticle';
       this.elCrosshairLabel.className = 'fp-crosshair-label hidden';
@@ -411,6 +440,9 @@ export class HudOverlay {
           </button>
           <button type="button" class="btn btn-primary btn-sm" data-action="open-mirror" title="Personalizar Boneco e Cosméticos (C)">
             🪞 Camarim
+          </button>
+          <button type="button" class="btn btn-cyan btn-sm" data-action="open-jukebox" title="Jukebox do Bar — Ouvir música do YouTube (J)">
+            🎵 Jukebox
           </button>
           <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-camera" title="Alternar 1ª / 3ª Pessoa (V)">
             👁️ 1ª Pessoa
@@ -462,6 +494,7 @@ export class HudOverlay {
           <div class="hud-cluster">
             <button type="button" class="interact-prompt hidden" data-action="sit-nearby"></button>
             <button type="button" class="interact-prompt mirror-prompt hidden" data-action="interact-mirror">E • Abrir Camarim</button>
+            <button type="button" class="interact-prompt mirror-prompt hidden" data-action="interact-jukebox">E • Jukebox do Bar</button>
             <button type="button" class="interact-prompt hidden" style="background:var(--gold); color:var(--ink-dark);" data-action="interact-npc"></button>
             <button type="button" class="btn btn-red btn-sm hidden" data-action="leave-table"></button>
           </div>
@@ -472,7 +505,7 @@ export class HudOverlay {
         </div>
 
         <div class="controls-legend">
-          WASD Andar • Espaço Pular • Mouse Olhar • E Jogar/NPC/Camarim • 1-8 Emotes • M Mapa • C Customizar • V Câmera
+          WASD Andar • Espaço Pular • Mouse Olhar • E Jogar/NPC/Jukebox • 1-8 Emotes • M Mapa • J Jukebox • C Customizar • V Câmera
         </div>
       </div>
 
@@ -502,6 +535,7 @@ export class HudOverlay {
     this.elRoomCodeBtn = this.root.querySelector('[data-action="copy-code"]') as HTMLButtonElement;
     this.elMinimapBtn = this.root.querySelector('[data-action="open-minimap"]') as HTMLButtonElement;
     this.elMirrorBtn = this.root.querySelector('[data-action="open-mirror"]') as HTMLButtonElement;
+    this.elJukeboxBtn = this.root.querySelector('[data-action="open-jukebox"]') as HTMLButtonElement;
     this.elCameraBtn = this.root.querySelector('[data-action="toggle-camera"]') as HTMLButtonElement;
     this.elMuteBtn = this.root.querySelector('[data-action="toggle-mute"]') as HTMLButtonElement;
     this.elStartBtn = this.root.querySelector('[data-action="host-start"]') as HTMLButtonElement;
@@ -514,6 +548,7 @@ export class HudOverlay {
     this.elLoansBtn = this.root.querySelector('[data-action="open-loans"]') as HTMLButtonElement;
     this.elSitPrompt = this.root.querySelector('[data-action="sit-nearby"]') as HTMLButtonElement;
     this.elMirrorPrompt = this.root.querySelector('[data-action="interact-mirror"]') as HTMLButtonElement;
+    this.elJukeboxPrompt = this.root.querySelector('[data-action="interact-jukebox"]') as HTMLButtonElement;
     this.elNpcPrompt = this.root.querySelector('[data-action="interact-npc"]') as HTMLButtonElement;
     this.elLeaveBtn = this.root.querySelector('[data-action="leave-table"]') as HTMLButtonElement;
 
@@ -572,9 +607,19 @@ export class HudOverlay {
       this.callbacks.onOpenMirror();
     });
 
+    this.elJukeboxBtn.addEventListener('click', () => {
+      sfx.playClick();
+      this.callbacks.onOpenJukebox();
+    });
+
     this.elMirrorPrompt.addEventListener('click', () => {
       sfx.playClick();
       this.callbacks.onOpenMirror();
+    });
+
+    this.elJukeboxPrompt.addEventListener('click', () => {
+      sfx.playClick();
+      this.callbacks.onOpenJukebox();
     });
 
     this.elNpcPrompt.addEventListener('click', () => {

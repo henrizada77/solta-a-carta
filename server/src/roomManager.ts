@@ -32,6 +32,7 @@ import { createInitialExtraGamesState } from './games/extraGameUtils.js';
 import { handleSinucaPlayerLeft } from './games/slotsAndBar.js';
 import { createInitialRocketState } from './games/rocket.js';
 import { createInitialRouletteState } from './games/roulette.js';
+import { createInitialJukeboxState } from './jukebox.js';
 import {
   broadcastRoomState,
   clamp,
@@ -175,6 +176,7 @@ function createRoomState(code: string, configInput?: Partial<RoomConfig>): RoomS
       rocket: createInitialRocketState(),
     },
     extraGames: createInitialExtraGamesState(),
+    jukebox: createInitialJukeboxState(),
     feed: [],
     podium: null,
     trophies: null,

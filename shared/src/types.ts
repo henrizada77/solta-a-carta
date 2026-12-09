@@ -518,6 +518,22 @@ export interface DonoMessage {
   timestamp: number;
 }
 
+export interface JukeboxTrack {
+  id: string;
+  videoId: string;
+  title: string;
+  addedById: string;
+  addedByName: string;
+  addedAt: number;
+}
+
+export interface JukeboxState {
+  current: JukeboxTrack | null;
+  startedAt: number | null;
+  queue: JukeboxTrack[];
+  skipVotes: string[];
+}
+
 export interface RoomState {
   code: string;
   phase: MatchPhase;
@@ -545,6 +561,7 @@ export interface RoomState {
     rocket: RocketState;
   };
   extraGames: Record<string, ExtraGameState>;
+  jukebox: JukeboxState;
   feed: FeedEntry[];
   podium: PodiumEntry[] | null;
   trophies: TrophyAward[] | null;
@@ -645,6 +662,13 @@ export interface ClientToServerEvents {
     payload: { accept: boolean },
     cb?: (res: AckResponse) => void,
   ) => void;
+
+  'jukebox:add': (
+    payload: { urlOrId: string; title?: string },
+    cb?: (res: AckResponse<JukeboxTrack>) => void,
+  ) => void;
+  'jukebox:skip': (cb?: (res: AckResponse) => void) => void;
+  'jukebox:ended': (payload: { trackId: string }) => void;
 }
 
 export interface ServerToClientEvents {
@@ -687,6 +711,7 @@ export interface ServerToClientEvents {
   }) => void;
   'rule:vote_open': (state: RuleCardVoteState) => void;
   'feed:entry': (entry: FeedEntry) => void;
+  'jukebox:update': (state: JukeboxState) => void;
   'match:finished': (payload: { podium: PodiumEntry[]; trophies: TrophyAward[] }) => void;
   'error:toast': (payload: { message: string }) => void;
 }

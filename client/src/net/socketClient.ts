@@ -7,6 +7,7 @@ import {
   type ExtraGameResult,
   type ExtraGameState,
   type GameTableId,
+  type JukeboxTrack,
   type LoanContract,
   type PlayerTransform,
   type RescueClause,
@@ -313,6 +314,20 @@ class CasinoSocketClient {
 
   public voteRule(accept: boolean): Promise<AckResponse> {
     return this.emitAck((cb) => this.socket.emit('rule:vote', { accept }, cb));
+  }
+
+  public addJukeboxTrack(urlOrId: string, title?: string): Promise<AckResponse<JukeboxTrack>> {
+    return this.emitAck<JukeboxTrack>((cb) =>
+      this.socket.emit('jukebox:add', { urlOrId, title }, cb),
+    );
+  }
+
+  public skipJukebox(): Promise<AckResponse> {
+    return this.emitAck((cb) => this.socket.emit('jukebox:skip', cb));
+  }
+
+  public notifyJukeboxEnded(trackId: string): void {
+    this.socket.emit('jukebox:ended', { trackId });
   }
 }
 

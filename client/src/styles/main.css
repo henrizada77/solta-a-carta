@@ -2069,6 +2069,238 @@ body.table-focus .world-container {
   animation: memeHot 0.34s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* ==========================================================================
+   Clean Sinuca Minigame & Room YouTube Jukebox
+   ========================================================================== */
+
+.table-dock--sinuca {
+  width: min(760px, 95vw) !important;
+}
+
+.sinuca-clean-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.sinuca-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.sinuca-mode-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.sinuca-tip {
+  font-size: 0.78rem;
+  color: var(--cream-muted);
+}
+
+.sinuca-vs-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 12px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  border-radius: var(--radius-md);
+  background: rgba(20, 11, 36, 0.72);
+  min-width: 150px;
+}
+
+.sinuca-vs-card.right {
+  align-items: flex-end;
+}
+
+.sinuca-vs-card.active-turn {
+  border-color: var(--gold);
+  box-shadow: 0 0 16px rgba(255, 209, 59, 0.35);
+}
+
+.sinuca-vs-name {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: var(--cream);
+}
+
+.sinuca-vs-name small {
+  font-weight: 600;
+  color: var(--cream-muted);
+}
+
+.sinuca-pips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.sinuca-pip {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid var(--pip-color, var(--gold));
+  background: transparent;
+}
+
+.sinuca-pip.lit {
+  background: var(--pip-color, var(--gold));
+  box-shadow: 0 0 8px var(--pip-color, var(--gold));
+}
+
+.sinuca-eight {
+  font-size: 0.85rem;
+  opacity: 0.45;
+}
+
+.sinuca-eight.ready {
+  opacity: 1;
+  filter: drop-shadow(0 0 6px var(--neon-magenta));
+}
+
+.sinuca-vs-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.sinuca-turn-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 10px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--cream);
+}
+
+.sinuca-turn-pill.me {
+  background: var(--win-green);
+  color: var(--ink-dark);
+}
+
+.sinuca-felt-frame {
+  border: 3px solid var(--gold);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #0d051a;
+  box-shadow: var(--shadow-hard), 0 0 24px rgba(22, 163, 74, 0.28);
+}
+
+.sinuca-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.sinuca-bottom-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sinuca-power-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  min-width: 190px;
+}
+
+.jukebox-modal {
+  width: min(640px, 94vw);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jukebox-add-form {
+  display: flex;
+  gap: 8px;
+}
+
+.jukebox-add-form .input {
+  flex: 1;
+}
+
+.jukebox-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.jukebox-now-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 2px solid var(--neon-magenta);
+  border-radius: var(--radius-md);
+  background: rgba(20, 11, 36, 0.78);
+}
+
+.jukebox-now-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.jukebox-track-title {
+  color: var(--cream);
+  font-size: 0.96rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.jukebox-audio-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.jukebox-queue {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 150px;
+  overflow-y: auto;
+}
+
+.jukebox-queue-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 0.84rem;
+}
+
+.jukebox-mini-video {
+  position: fixed;
+  right: 16px;
+  bottom: 92px;
+  z-index: 48;
+  border: 3px solid var(--neon-cyan);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-hard-lg);
+  background: #000;
+}
+
 /* Flash de tela cheia em vitória / crash */
 .screen-flash {
   position: fixed;

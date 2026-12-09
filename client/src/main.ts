@@ -10,6 +10,7 @@ import {
 } from './net/socketClient';
 import { LobbyOverlay } from './ui/LobbyOverlay';
 import { HudOverlay } from './ui/HudOverlay';
+import { JukeboxPanel } from './ui/JukeboxPanel';
 import { TablePanels } from './ui/TablePanels';
 import { SocialModals } from './ui/SocialModals';
 
@@ -66,6 +67,15 @@ const world = new CasinoWorld(worldContainer, {
   onNearbyMirrorChange: (near) => {
     hud.setNearbyMirror(near);
   },
+  onInteractJukebox: () => {
+    if (!localPlayerId) return;
+    sfx.playClick();
+    releasePointerLock();
+    jukeboxPanel.openModal();
+  },
+  onNearbyJukeboxChange: (near) => {
+    hud.setNearbyJukebox(near);
+  },
   onInteractNpc: (npcId) => {
     if (!localPlayerId) return;
     sfx.playClick();
@@ -117,6 +127,10 @@ const hud = new HudOverlay(uiLayer, {
   onOpenMirror: () => {
     releasePointerLock();
     socialModals.toggleMirrorModal();
+  },
+  onOpenJukebox: () => {
+    releasePointerLock();
+    jukeboxPanel.toggleModal();
   },
   onInteractNpc: (npcId) => {
     releasePointerLock();
@@ -180,6 +194,10 @@ const socialModals = new SocialModals(uiLayer, {
   },
 });
 
+const jukeboxPanel = new JukeboxPanel(uiLayer, {
+  onToast: (message, kind) => hud.showToast(message, kind),
+});
+
 const lobby = new LobbyOverlay(uiLayer, {
   onJoinedRoom: (_roomCode, playerId) => {
     enterRoomView(playerId);
@@ -227,6 +245,9 @@ function syncAllViews(room: RoomState): void {
   hud.syncRoom(room, localPlayerId);
   tablePanels.syncRoom(room, localPlayerId);
   socialModals.syncRoom(room, localPlayerId);
+  if (room.jukebox) {
+    jukeboxPanel.syncState(room.jukebox, localPlayerId);
+  }
 }
 
 /* ==========================================================================
@@ -349,6 +370,13 @@ sock.on('feed:entry', (entry) => {
   hud.appendFeedEntry(entry);
 });
 
+sock.on('jukebox:update', (jbState) => {
+  if (!currentRoom || !localPlayerId) return;
+  currentRoom.jukebox = jbState;
+  hud.syncRoom(currentRoom, localPlayerId);
+  jukeboxPanel.syncState(jbState, localPlayerId);
+});
+
 sock.on('match:finished', ({ podium, trophies }) => {
   if (!currentRoom || !localPlayerId) return;
   currentRoom.phase = 'finished';
@@ -381,6 +409,10 @@ window.addEventListener('keydown', (e) => {
     sfx.playClick();
     releasePointerLock();
     socialModals.toggleMirrorModal();
+  } else if (key === 'j' && !e.repeat) {
+    sfx.playClick();
+    releasePointerLock();
+    jukeboxPanel.toggleModal();
   } else if (key === 'v' && !e.repeat) {
     // CasinoWorld handles the V camera toggle itself; sync HUD state after it runs
     queueMicrotask(() => {
@@ -389,6 +421,10 @@ window.addEventListener('keydown', (e) => {
       hud.showToast(mode === 'first-person' ? 'Câmera: 1ª Pessoa' : 'Câmera: 3ª Pessoa', 'info');
     });
   } else if (e.key === 'Escape') {
+    if (jukeboxPanel.isOpen()) {
+      jukeboxPanel.closeModal();
+      return;
+    }
     if (socialModals.isOverlayModalOpen()) {
       socialModals.closeInteractiveModals();
       return;

@@ -22,6 +22,8 @@ export interface HallBuildResult {
   floorMesh: THREE.Mesh;
   tableClickTargets: Map<GameTableId, THREE.Object3D[]>;
   mirrorClickTargets: THREE.Object3D[];
+  jukeboxClickTargets: THREE.Object3D[];
+  jukeboxWorldPos: THREE.Vector3;
   colliders: WorldCollider[];
   stationCount: number;
   update: (dt: number, elapsed: number, room: RoomState | null) => void;
@@ -280,6 +282,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   const disposables: Array<{ dispose: () => void }> = [];
   const tableClickTargets = new Map<GameTableId, THREE.Object3D[]>();
   const mirrorClickTargets: THREE.Object3D[] = [];
+  const jukeboxClickTargets: THREE.Object3D[] = [];
   const colliders: WorldCollider[] = [];
   const animatedUpdates: Array<(dt: number, elapsed: number, room: RoomState | null) => void> = [];
 
@@ -941,6 +944,8 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
   );
   jukeArch.position.set(-3.55, 2.1, -0.08);
   barGroup.add(jukeArch);
+  jukeboxClickTargets.push(jukebox, jukeGrille, jukeArch);
+  const jukeboxWorldPos = new THREE.Vector3(barPos.x - 3.55, 1.2, barPos.z - 0.5);
 
   const barSign = createNeonSignBoard('BAR DO DONO', PALETTE.neonCyan, 4.0, 1.0, 'ÁGUA DE BANDIDO & JUKEBOX');
   disposables.push(barSign.texture);
@@ -1937,6 +1942,8 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     floorMesh,
     tableClickTargets,
     mirrorClickTargets,
+    jukeboxClickTargets,
+    jukeboxWorldPos,
     colliders,
     stationCount,
     update,
