@@ -4,6 +4,7 @@ import {
   type AckResponse,
   type AvatarConfig,
   type ClientToServerEvents,
+  type DuelGameId,
   type ExtraGameResult,
   type ExtraGameState,
   type GameTableId,
@@ -19,6 +20,34 @@ import {
 
 const SESSION_STORAGE_KEY = 'cassino_zoeira_session';
 const PROFILE_STORAGE_KEY = 'cassino_zoeira_profile';
+const SAVED_LOOKS_KEY = 'solta_carta_saved_looks_v1';
+
+export function loadSavedLooks(): Array<AvatarConfig | null> {
+  try {
+    const raw = localStorage.getItem(SAVED_LOOKS_KEY);
+    if (!raw) return [null, null, null];
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      return [0, 1, 2].map((i) =>
+        parsed[i] && typeof parsed[i] === 'object' ? (parsed[i] as AvatarConfig) : null,
+      );
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return [null, null, null];
+}
+
+export function saveLookSlot(idx: 0 | 1 | 2, avatar: AvatarConfig): Array<AvatarConfig | null> {
+  const looks = loadSavedLooks();
+  looks[idx] = structuredClone(avatar);
+  try {
+    localStorage.setItem(SAVED_LOOKS_KEY, JSON.stringify(looks));
+  } catch {
+    // ignore storage errors
+  }
+  return looks;
+}
 
 export interface StoredProfile {
   playerName: string;
@@ -328,6 +357,24 @@ class CasinoSocketClient {
 
   public notifyJukeboxEnded(trackId: string): void {
     this.socket.emit('jukebox:ended', { trackId });
+  }
+
+  public toastDrink(targetPlayerId: string): Promise<AckResponse> {
+    return this.emitAck((cb) => this.socket.emit('social:toast_drink', { targetPlayerId }, cb));
+  }
+
+  public challengeDuel(
+    targetPlayerId: string,
+    gameId: DuelGameId,
+    bet: number,
+  ): Promise<AckResponse> {
+    return this.emitAck((cb) =>
+      this.socket.emit('duel:challenge', { targetPlayerId, gameId, bet }, cb),
+    );
+  }
+
+  public respondDuel(challengeId: string, accept: boolean): Promise<AckResponse> {
+    return this.emitAck((cb) => this.socket.emit('duel:respond', { challengeId, accept }, cb));
   }
 }
 

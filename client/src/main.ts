@@ -1,6 +1,7 @@
 import './styles/main.css';
 import { EMOTES, type GameTableId, type RoomState } from '@cassino/shared';
 import { CasinoWorld } from './scene/CasinoWorld';
+import { onGraphicsQualityChange } from './scene/graphics';
 import { sfx } from './audio/sfx';
 import {
   clearStoredSession,
@@ -85,6 +86,22 @@ const world = new CasinoWorld(worldContainer, {
   onNearbyNpcChange: (npcId) => {
     hud.setNearbyNpc(npcId);
   },
+  onNearbyPlayerChange: (playerId) => {
+    hud.setNearbyPlayer(playerId);
+  },
+  onInteractPlayer: (playerId) => {
+    if (!localPlayerId) return;
+    sfx.playClick();
+    releasePointerLock();
+    socialModals.openPlayerInteractModal(playerId);
+  },
+  onNearDanceFloorChange: (near) => {
+    hud.setNearDanceFloor(near);
+  },
+});
+
+onGraphicsQualityChange((quality) => {
+  world.setGraphicsQuality(quality);
 });
 
 const handleLeaveTable = (): void => {
@@ -135,6 +152,15 @@ const hud = new HudOverlay(uiLayer, {
   onInteractNpc: (npcId) => {
     releasePointerLock();
     socialModals.openNpcBanterModal(npcId);
+  },
+  onInteractPlayer: (playerId) => {
+    releasePointerLock();
+    socialModals.openPlayerInteractModal(playerId);
+  },
+  onDance: () => {
+    if (!localPlayerId) return;
+    world.triggerEmote(localPlayerId, 'danca-boteco');
+    void socketClient.sendEmote('danca-boteco');
   },
   onToggleCamera: handleToggleCamera,
   onSendEmote: (emoteId) => {
@@ -196,6 +222,11 @@ const socialModals = new SocialModals(uiLayer, {
 
 const jukeboxPanel = new JukeboxPanel(uiLayer, {
   onToast: (message, kind) => hud.showToast(message, kind),
+  onDance: () => {
+    if (!localPlayerId) return;
+    world.triggerEmote(localPlayerId, 'danca-boteco');
+    void socketClient.sendEmote('danca-boteco');
+  },
 });
 
 const lobby = new LobbyOverlay(uiLayer, {
@@ -373,8 +404,27 @@ sock.on('feed:entry', (entry) => {
 sock.on('jukebox:update', (jbState) => {
   if (!currentRoom || !localPlayerId) return;
   currentRoom.jukebox = jbState;
+  world.syncRoom(currentRoom, localPlayerId);
   hud.syncRoom(currentRoom, localPlayerId);
   jukeboxPanel.syncState(jbState, localPlayerId);
+});
+
+sock.on('contract:update', (contract) => {
+  hud.setSecretContract(contract);
+});
+
+sock.on('social:toast_play', ({ fromName, toName }) => {
+  sfx.playWin();
+  hud.showToast(`🥃 ${fromName} e ${toName} brindaram Água de Bandido!`, 'info');
+});
+
+sock.on('duel:started', ({ duel }) => {
+  sfx.playAllInHorn();
+  if (!currentRoom || !localPlayerId) return;
+  if (duel.challengerId === localPlayerId || duel.opponentId === localPlayerId) {
+    releasePointerLock();
+    world.focusTable(duel.gameId);
+  }
 });
 
 sock.on('match:finished', ({ podium, trophies }) => {
@@ -383,6 +433,8 @@ sock.on('match:finished', ({ podium, trophies }) => {
   currentRoom.podium = podium;
   currentRoom.trophies = trophies;
   releasePointerLock();
+  world.focusTable(null);
+  world.syncRoom(currentRoom, localPlayerId);
   tablePanels.syncRoom(currentRoom, localPlayerId);
   socialModals.syncRoom(currentRoom, localPlayerId);
 });

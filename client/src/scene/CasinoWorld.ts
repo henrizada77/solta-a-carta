@@ -27,6 +27,7 @@ import {
 import { EffectsManager } from './EffectsManager.js';
 import { buildHall, type HallBuildResult, type WorldCollider } from './HallBuilder.js';
 import { NpcManager } from './NpcManager.js';
+import { loadGraphicsQuality, type GraphicsQuality } from './graphics.js';
 
 export interface CasinoWorldCallbacks {
   onMove: (transform: PlayerTransform) => void;
@@ -36,6 +37,9 @@ export interface CasinoWorldCallbacks {
   onNearbyMirrorChange?: (near: boolean) => void;
   onNearbyNpcChange?: (npcId: string | null) => void;
   onInteractNpc?: (npcId: string) => void;
+  onNearbyPlayerChange?: (playerId: string | null) => void;
+  onInteractPlayer?: (playerId: string) => void;
+  onNearDanceFloorChange?: (near: boolean) => void;
   onNearbyJukeboxChange?: (near: boolean) => void;
   onInteractJukebox?: () => void;
 }
@@ -137,6 +141,10 @@ export class CasinoWorld {
   private nearbyMirror = false;
   private nearbyJukebox = false;
   private nearbyNpc: string | null = null;
+  private nearbyPlayer: string | null = null;
+  private nearDanceFloor = false;
+  private useBloom = true;
+  private podiumConfettiTimer = 0;
   private focusedTable: GameTableId | null = null;
   private allInFocusPos: THREE.Vector3 | null = null;
   private allInFocusTimer = 0;
@@ -221,6 +229,7 @@ export class CasinoWorld {
     this.npcs = new NpcManager(this.scene, this.overlayEl, this.effects);
 
     this.bindEvents();
+    this.setGraphicsQuality(loadGraphicsQuality());
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.container);
 
@@ -282,8 +291,11 @@ export class CasinoWorld {
         this.localY = 0.001;
       }
     } else if (key === 'e' && !e.repeat) {
-      if (!this.localSeatedTable && !this.focusedTable) {
-        if (this.nearbyNpc && this.callbacks.onInteractNpc) {
+      if (!this.localSeatedTable && !this.focusedTable && this.room?.phase !== 'finished') {
+        if (this.nearbyPlayer && this.callbacks.onInteractPlayer) {
+          this.exitPointerLock();
+          this.callbacks.onInteractPlayer(this.nearbyPlayer);
+        } else if (this.nearbyNpc && this.callbacks.onInteractNpc) {
           this.exitPointerLock();
           this.callbacks.onInteractNpc(this.nearbyNpc);
         } else if (this.nearbyMirror && this.callbacks.onInteractMirror) {
@@ -373,7 +385,10 @@ export class CasinoWorld {
     }
 
     if (document.pointerLockElement === this.renderer.domElement) {
-      if (this.nearbyNpc && this.callbacks.onInteractNpc) {
+      if (this.nearbyPlayer && this.callbacks.onInteractPlayer) {
+        this.exitPointerLock();
+        this.callbacks.onInteractPlayer(this.nearbyPlayer);
+      } else if (this.nearbyNpc && this.callbacks.onInteractNpc) {
         this.exitPointerLock();
         this.callbacks.onInteractNpc(this.nearbyNpc);
       } else if (this.nearbyMirror && this.callbacks.onInteractMirror) {
@@ -395,6 +410,17 @@ export class CasinoWorld {
     this.pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     this.pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     this.raycaster.setFromCamera(this.pointerNdc, this.camera);
+
+    if (this.callbacks.onInteractPlayer) {
+      for (const [pid, entity] of this.players.entries()) {
+        if (pid === this.localPlayerId) continue;
+        const hits = this.raycaster.intersectObject(entity.rig.root, true);
+        if (hits.length > 0 && Math.hypot(entity.pos.x - this.localPos.x, entity.pos.z - this.localPos.z) <= 5.2) {
+          this.callbacks.onInteractPlayer(pid);
+          return;
+        }
+      }
+    }
 
     if (this.callbacks.onInteractNpc) {
       for (const { npcId, targets } of this.npcs.getClickTargets()) {
@@ -837,14 +863,26 @@ export class CasinoWorld {
     if (this.disposed) return;
     const entity = this.players.get(playerId);
     if (!entity) return;
+    const dur = emoteId === 'danca-boteco' ? 8000 : 3500;
     entity.localEmoteId = emoteId;
-    entity.localEmoteExpiresAt = Date.now() + 3200;
+    entity.localEmoteExpiresAt = Date.now() + dur;
     entity.localAnimOverride = 'emote';
-    entity.localAnimExpiresAt = Date.now() + 2400;
+    entity.localAnimExpiresAt = Date.now() + dur;
 
     if (playerId !== this.localPlayerId || this.cameraMode === 'third-person') {
       this.effects.spawnEmoteBurst(entity.pos, emoteId);
     }
+  }
+
+  setGraphicsQuality(q: GraphicsQuality): void {
+    if (this.disposed) return;
+    this.useBloom = q !== 'low';
+    this.bloomPass.strength = q === 'high' ? 0.58 : q === 'medium' ? 0.4 : 0;
+    this.renderer.shadowMap.enabled = q !== 'low';
+    const dpr = window.devicePixelRatio || 1;
+    this.renderer.setPixelRatio(q === 'low' ? 1 : q === 'medium' ? Math.min(dpr, 1.4) : Math.min(dpr, 2));
+    this.hall.setGraphicsQuality(q);
+    this.resize();
   }
 
   triggerWin(playerId: string, amount: number): void {
@@ -922,7 +960,22 @@ export class CasinoWorld {
   }
 
   private updateProximityAndCrosshair(): void {
-    if (!this.localInitialized || this.localSeatedTable !== null || this.focusedTable !== null) {
+    const isNearFloor =
+      this.localInitialized &&
+      this.localSeatedTable === null &&
+      this.room?.phase !== 'finished' &&
+      Math.hypot(this.localPos.x, this.localPos.z - 16.2) <= 4.2;
+    if (isNearFloor !== this.nearDanceFloor) {
+      this.nearDanceFloor = isNearFloor;
+      this.callbacks.onNearDanceFloorChange?.(isNearFloor);
+    }
+
+    if (
+      !this.localInitialized ||
+      this.localSeatedTable !== null ||
+      this.focusedTable !== null ||
+      this.room?.phase === 'finished'
+    ) {
       if (this.nearbyTable !== null) {
         this.nearbyTable = null;
         this.callbacks.onNearbyTableChange?.(null);
@@ -935,9 +988,14 @@ export class CasinoWorld {
         this.nearbyNpc = null;
         this.callbacks.onNearbyNpcChange?.(null);
       }
+      if (this.nearbyPlayer !== null) {
+        this.nearbyPlayer = null;
+        this.callbacks.onNearbyPlayerChange?.(null);
+      }
       return;
     }
 
+    let aimedPlayer: string | null = null;
     let aimedNpc: string | null = null;
     let aimedTable: GameTableId | null = null;
     let aimedMirror = false;
@@ -946,18 +1004,32 @@ export class CasinoWorld {
     if (this.cameraMode === 'first-person') {
       this.raycaster.setFromCamera(CENTER_NDC, this.camera);
 
-      let bestNpcDist = Infinity;
-      for (const { npcId, targets } of this.npcs.getClickTargets()) {
-        const hits = this.raycaster.intersectObjects(targets, true);
-        if (hits.length > 0 && hits[0].distance < bestNpcDist) {
-          if (this.npcs.getDistanceToNpc(npcId, this.localPos.x, this.localPos.z) <= 5.0) {
-            bestNpcDist = hits[0].distance;
-            aimedNpc = npcId;
+      let bestPlayerDist = Infinity;
+      for (const [pid, entity] of this.players.entries()) {
+        if (pid === this.localPlayerId) continue;
+        const hits = this.raycaster.intersectObject(entity.rig.root, true);
+        if (hits.length > 0 && hits[0].distance < bestPlayerDist) {
+          if (Math.hypot(entity.pos.x - this.localPos.x, entity.pos.z - this.localPos.z) <= 4.8) {
+            bestPlayerDist = hits[0].distance;
+            aimedPlayer = pid;
           }
         }
       }
 
-      if (!aimedNpc) {
+      let bestNpcDist = Infinity;
+      if (!aimedPlayer) {
+        for (const { npcId, targets } of this.npcs.getClickTargets()) {
+          const hits = this.raycaster.intersectObjects(targets, true);
+          if (hits.length > 0 && hits[0].distance < bestNpcDist) {
+            if (this.npcs.getDistanceToNpc(npcId, this.localPos.x, this.localPos.z) <= 5.0) {
+              bestNpcDist = hits[0].distance;
+              aimedNpc = npcId;
+            }
+          }
+        }
+      }
+
+      if (!aimedPlayer && !aimedNpc) {
         const mirrorHits = this.raycaster.intersectObjects(this.hall.mirrorClickTargets, true);
         if (mirrorHits.length > 0) {
           const mDef = TABLE_POSITIONS.mirror;
@@ -967,7 +1039,7 @@ export class CasinoWorld {
         }
       }
 
-      if (!aimedNpc && !aimedMirror) {
+      if (!aimedPlayer && !aimedNpc && !aimedMirror) {
         const jukeHits = this.raycaster.intersectObjects(this.hall.jukeboxClickTargets, true);
         if (jukeHits.length > 0) {
           const jp = this.hall.jukeboxWorldPos;
@@ -977,7 +1049,7 @@ export class CasinoWorld {
         }
       }
 
-      if (!aimedNpc && !aimedMirror && !aimedJukebox) {
+      if (!aimedPlayer && !aimedNpc && !aimedMirror && !aimedJukebox) {
         let bestHitDist = Infinity;
         for (const id of ALL_GAME_IDS) {
           const targets = this.hall.tableClickTargets.get(id);
@@ -1014,15 +1086,33 @@ export class CasinoWorld {
       }
     }
 
-    const nearNpcFallback = !aimedTable && !aimedMirror && !aimedJukebox
+    let nearPlayerFallback: string | null = null;
+    if (!aimedPlayer && !aimedTable && !aimedMirror && !aimedJukebox && !aimedNpc) {
+      let bestDist = 3.2;
+      for (const [pid, entity] of this.players.entries()) {
+        if (pid === this.localPlayerId) continue;
+        const d = Math.hypot(entity.pos.x - this.localPos.x, entity.pos.z - this.localPos.z);
+        if (d < bestDist) {
+          bestDist = d;
+          nearPlayerFallback = pid;
+        }
+      }
+    }
+
+    const nearNpcFallback = !aimedPlayer && !nearPlayerFallback && !aimedTable && !aimedMirror && !aimedJukebox
       ? this.npcs.getNearestNpc(this.localPos.x, this.localPos.z, 3.6)
       : null;
 
-    const finalNpc = aimedNpc ?? (!closestTable && !nearMirror && !nearJukebox ? nearNpcFallback : null);
-    const finalNearMirror = !finalNpc && nearMirror && !aimedTable && !aimedJukebox;
-    const finalNearJukebox = !finalNpc && !finalNearMirror && nearJukebox && !aimedTable;
-    const finalTable = !finalNpc && !finalNearMirror && !finalNearJukebox ? closestTable : null;
+    const finalPlayer = aimedPlayer ?? nearPlayerFallback;
+    const finalNpc = !finalPlayer ? (aimedNpc ?? (!closestTable && !nearMirror && !nearJukebox ? nearNpcFallback : null)) : null;
+    const finalNearMirror = !finalPlayer && !finalNpc && nearMirror && !aimedTable && !aimedJukebox;
+    const finalNearJukebox = !finalPlayer && !finalNpc && !finalNearMirror && nearJukebox && !aimedTable;
+    const finalTable = !finalPlayer && !finalNpc && !finalNearMirror && !finalNearJukebox ? closestTable : null;
 
+    if (finalPlayer !== this.nearbyPlayer) {
+      this.nearbyPlayer = finalPlayer;
+      this.callbacks.onNearbyPlayerChange?.(finalPlayer);
+    }
     if (finalNpc !== this.nearbyNpc) {
       this.nearbyNpc = finalNpc;
       this.callbacks.onNearbyNpcChange?.(finalNpc);
@@ -1276,6 +1366,24 @@ export class CasinoWorld {
   private updateCamera(dt: number): void {
     const shake = this.effects.getShakeOffset();
 
+    // Cinematic 3D End-of-Match Podium Orbit Camera
+    if (this.room?.phase === 'finished') {
+      this.exitPointerLock();
+      const target = new THREE.Vector3(0.45, 1.55, 9.8);
+      this.currentLookAt.lerp(target, Math.min(1, dt * 4));
+      const sweep = Math.sin(this.elapsed * 0.45) * 1.4;
+      const desiredCam = new THREE.Vector3(sweep, 2.55, 14.55).add(shake);
+      this.camera.position.lerp(desiredCam, Math.min(1, dt * 4));
+      this.camera.lookAt(this.currentLookAt);
+
+      this.podiumConfettiTimer -= dt;
+      if (this.podiumConfettiTimer <= 0) {
+        this.podiumConfettiTimer = 1.65;
+        this.effects.spawnConfetti(new THREE.Vector3(0, 2.2, 9.8), 42);
+      }
+      return;
+    }
+
     if (this.allInFocusTimer > 0 && this.allInFocusPos) {
       this.allInFocusTimer = Math.max(0, this.allInFocusTimer - dt);
       const target = new THREE.Vector3(this.allInFocusPos.x, 1.15, this.allInFocusPos.z);
@@ -1364,7 +1472,11 @@ export class CasinoWorld {
       this.nearbyNpc,
     );
 
-    this.composer.render();
+    if (this.useBloom) {
+      this.composer.render();
+    } else {
+      this.renderer.render(this.scene, this.camera);
+    }
   };
 
   dispose(): void {

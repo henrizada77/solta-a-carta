@@ -443,18 +443,28 @@ const CARAMELO_DOGS: readonly CarameloDog[] = [
   { id: 3, name: 'Rei do Lixão', color: '#FF2E88', odds: '4.5x' },
 ];
 
+interface RaceEvent {
+  step: number;
+  dog: number;
+  kind: 'chinelo' | 'motoboy' | 'poca' | 'petisco' | 'sprint';
+  line: string;
+}
+
 export class CorridaCaramelosPanel extends BaseGamePanel {
   private selectedDog = 0;
   private boost = false;
   private hazard = false;
   private racing = false;
   private canvas!: HTMLCanvasElement;
+  private commentaryEl!: HTMLElement;
   private controlsBox!: HTMLElement;
 
   private animPositions = [0, 0, 0, 0];
   private raceFrames: number[][] = [];
+  private raceEvents: RaceEvent[] = [];
+  private shownEventIdx = 0;
   private raceStartAt = 0;
-  private raceDurationMs = 2600;
+  private raceDurationMs = 3400;
   private raceWinner: number | null = null;
   private racePendingResult: { won: boolean } | null = null;
 
@@ -465,6 +475,7 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
   protected buildStage(stageEl: HTMLElement): void {
     stageEl.innerHTML = `
       <div class="eg-box">
+        <div class="race-commentary-bar" data-race-commentary>🎙️ RÁDIO BOTECO FM: Caramelos posicionados na largada!</div>
         <div class="eg-canvas-box">
           <canvas class="eg-canvas" width="460" height="188" data-race-canvas></canvas>
         </div>
@@ -472,6 +483,7 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
       </div>
     `;
     this.canvas = stageEl.querySelector('[data-race-canvas]') as HTMLCanvasElement;
+    this.commentaryEl = stageEl.querySelector('[data-race-commentary]') as HTMLElement;
     this.controlsBox = stageEl.querySelector('[data-race-controls]') as HTMLElement;
     this.canvas.style.cursor = 'pointer';
     this.canvas.addEventListener('click', (ev) => {
@@ -577,11 +589,17 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
 
     const details = res.result?.details ?? {};
     const frames = Array.isArray(details.frames) ? (details.frames as number[][]) : [];
+    const events = Array.isArray(details.events) ? (details.events as RaceEvent[]) : [];
     const winner = typeof details.winner === 'number' ? details.winner : this.selectedDog;
 
     this.raceFrames = frames.length >= 2 ? frames : this.buildFallbackFrames(winner);
+    this.raceEvents = [...events].sort((a, b) => a.step - b.step);
+    this.shownEventIdx = 0;
     this.raceWinner = winner;
     this.racePendingResult = { won: Boolean(res.result?.won) };
+    if (this.commentaryEl) {
+      this.commentaryEl.textContent = '🎙️ AUTORIZADA A LARGADA! SEGURA OS CARAMELOS!';
+    }
     this.raceStartAt = performance.now();
     this.tickRace(performance.now());
   }
@@ -625,12 +643,23 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
       return Math.max(0, Math.min(1, v / normDiv));
     });
 
-    this.drawTrack(this.animPositions, progress >= 1 ? this.raceWinner : null, elapsed);
+    while (this.shownEventIdx < this.raceEvents.length && idx0 >= this.raceEvents[this.shownEventIdx]!.step) {
+      if (this.commentaryEl) {
+        this.commentaryEl.textContent = this.raceEvents[this.shownEventIdx]!.line;
+      }
+      this.shownEventIdx += 1;
+    }
+
+    this.drawTrack(this.animPositions, progress >= 1 ? this.raceWinner : null, elapsed, idx0);
 
     if (progress < 1) {
       this.scheduleRaf((t) => this.tickRace(t));
     } else {
       this.racing = false;
+      if (this.commentaryEl && this.raceWinner !== null) {
+        const winDog = CARAMELO_DOGS[this.raceWinner]?.name ?? 'Caramelo';
+        this.commentaryEl.textContent = `🏁 FIM DE CORRIDA! ${winDog.toUpperCase()} CRUZOU NA FRENTE!`;
+      }
       if (this.racePendingResult) {
         this.ctx.playSfx(this.racePendingResult.won ? 'win' : 'loss');
         this.racePendingResult = null;
@@ -640,7 +669,7 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
     }
   }
 
-  private drawTrack(positions: number[], winner: number | null, elapsedMs = 0): void {
+  private drawTrack(positions: number[], winner: number | null, elapsedMs = 0, currentStep = 0): void {
     const w = 460;
     const h = 188;
     const ctx2d = setupHiDpiCanvas(this.canvas, w, h);
@@ -758,6 +787,29 @@ export class CorridaCaramelosPanel extends BaseGamePanel {
         ctx2d.fillStyle = '#FFD13B';
         ctx2d.font = 'bold 13px sans-serif';
         ctx2d.fillText('👑', x - 4, y - 14);
+      }
+
+      // Active street obstacles (chinelo voador, motoboy, poça, petisco)
+      if (this.racing) {
+        for (const ev of this.raceEvents) {
+          if (ev.dog !== idx) continue;
+          const dtStep = currentStep - ev.step;
+          if (dtStep < 0 || dtStep > 5) continue;
+          const icon =
+            ev.kind === 'chinelo'
+              ? '🩴'
+              : ev.kind === 'motoboy'
+                ? '🏍️'
+                : ev.kind === 'poca'
+                  ? '💦'
+                  : ev.kind === 'petisco'
+                    ? '🦴'
+                    : '⚡';
+          const ox = x + (ev.kind === 'motoboy' ? 28 - dtStep * 6 : 16);
+          const oy = yMid - 8 + Math.sin(elapsedMs * 0.03) * 4;
+          ctx2d.font = 'bold 15px sans-serif';
+          ctx2d.fillText(icon, Math.min(w - 20, Math.max(12, ox)), oy);
+        }
       }
     });
   }

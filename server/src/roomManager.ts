@@ -4,6 +4,7 @@ import {
   DEFAULT_AVATAR,
   DEFAULT_MATCH_SECONDS,
   DEFAULT_VAULT_ROUNDS,
+  DUEL_GAMES,
   EMOTES,
   EMOTE_COOLDOWN_MS,
   FAST_MATCH_SECONDS,
@@ -15,6 +16,8 @@ import {
   type AckResponse,
   type AvatarConfig,
   type ClientToServerEvents,
+  type DuelChallenge,
+  type DuelGameId,
   type MvpTableId,
   type PlayerState,
   type PlayerStats,
@@ -33,6 +36,12 @@ import { handleSinucaPlayerLeft } from './games/slotsAndBar.js';
 import { createInitialRocketState } from './games/rocket.js';
 import { createInitialRouletteState } from './games/roulette.js';
 import { createInitialJukeboxState } from './jukebox.js';
+import {
+  assignContractToPlayer,
+  clearRoomContracts,
+  emitContractToSocket,
+  progressContract,
+} from './contracts.js';
 import {
   broadcastRoomState,
   clamp,
@@ -191,6 +200,8 @@ function createRoomState(code: string, configInput?: Partial<RoomConfig>): RoomS
     },
     extraGames: createInitialExtraGamesState(),
     jukebox: createInitialJukeboxState(),
+    pendingDuels: [],
+    activeDuel: null,
     feed: [],
     podium: null,
     trophies: null,
@@ -344,6 +355,10 @@ export class RoomManager {
     this.socketRoomMap.set(socket.id, code);
     socket.join(code);
 
+    if (room.state.phase === 'playing' || room.state.phase === 'vault_event') {
+      assignContractToPlayer(this.ctx, room, playerId);
+    }
+
     pushFeed(this.ctx, room, 'system', `${player.name} entrou no Boteco Neon!`);
     broadcastRoomState(this.ctx, room);
 
@@ -394,6 +409,7 @@ export class RoomManager {
 
     pushFeed(this.ctx, room, 'system', `${player.name} reconectou na sala!`);
     broadcastRoomState(this.ctx, room);
+    emitContractToSocket(this.ctx, room, playerId);
 
     return {
       ok: true,
@@ -453,8 +469,11 @@ export class RoomManager {
     s.activeRuleCard = null;
     s.pendingRuleVote = null;
     s.vaultEvent = null;
+    s.pendingDuels = [];
+    s.activeDuel = null;
     s.podium = null;
     s.trophies = null;
+    clearRoomContracts(room);
     s.tables = {
       roulette: createInitialRouletteState(),
       blackjack: createInitialBlackjackState(),
@@ -559,17 +578,19 @@ export class RoomManager {
     const player = room.state.players[playerId];
     if (!player) return;
 
+    const isSpecialDance = emoteId === 'danca-boteco';
+    const isSpecialToast = emoteId === 'brinde-bandido';
     const emote = EMOTES.find((e) => e.id === emoteId);
-    if (!emote) return;
+    if (!emote && !isSpecialDance && !isSpecialToast) return;
 
     const now = Date.now();
-    if (now - player.lastEmoteAt < EMOTE_COOLDOWN_MS) {
+    if (!isSpecialDance && now - player.lastEmoteAt < EMOTE_COOLDOWN_MS) {
       socket.emit('error:toast', { message: 'Aguarde o cooldown do emote (5s).' });
       return;
     }
 
     player.lastEmoteAt = now;
-    const expiresAt = now + 3500;
+    const expiresAt = now + (isSpecialDance ? 8000 : 3500);
     player.activeEmote = { emoteId, expiresAt };
 
     this.ctx.io.to(room.state.code).emit('emote:play', {
@@ -579,7 +600,9 @@ export class RoomManager {
       expiresAt,
     });
 
-    if (emote.id === 'fala-dono') {
+    if (isSpecialDance) {
+      progressContract(this.ctx, room, playerId, 'dance_floor', 1);
+    } else if (emote?.id === 'fala-dono') {
       speakDono(
         this.ctx,
         room,
@@ -589,6 +612,175 @@ export class RoomManager {
     }
 
     broadcastRoomState(this.ctx, room);
+  }
+
+  toastDrink(socket: TypedSocket, targetPlayerId: string): AckResponse {
+    const found = this.getRoomBySocket(socket.id);
+    if (!found) return { ok: false, error: 'Você não está em uma sala.' };
+    const { room, playerId } = found;
+    const me = room.state.players[playerId];
+    const target = room.state.players[targetPlayerId];
+    if (!me || !target || targetPlayerId === playerId) {
+      return { ok: false, error: 'Jogador alvo inválido para brindar.' };
+    }
+
+    const now = Date.now();
+    const expiresAt = now + 3500;
+    me.activeEmote = { emoteId: 'brinde-bandido', expiresAt };
+    target.activeEmote = { emoteId: 'brinde-bandido', expiresAt };
+
+    for (const p of [me, target]) {
+      this.ctx.io.to(room.state.code).emit('emote:play', {
+        playerId: p.id,
+        playerName: p.name,
+        emoteId: 'brinde-bandido',
+        expiresAt,
+      });
+    }
+
+    this.ctx.io.to(room.state.code).emit('social:toast_play', {
+      fromId: me.id,
+      fromName: me.name,
+      toId: target.id,
+      toName: target.name,
+    });
+
+    progressContract(this.ctx, room, me.id, 'toast_twice', 1);
+    progressContract(this.ctx, room, target.id, 'toast_twice', 1);
+
+    pushFeed(
+      this.ctx,
+      room,
+      'system',
+      `🥃 ${me.name} e ${target.name} brindaram dois dedos de Água de Bandido!`,
+      { actorId: me.id, actorName: me.name },
+    );
+    broadcastRoomState(this.ctx, room);
+    return { ok: true };
+  }
+
+  challengeDuel(
+    socket: TypedSocket,
+    targetPlayerId: string,
+    gameId: DuelGameId,
+    bet: number,
+  ): AckResponse {
+    const found = this.getRoomBySocket(socket.id);
+    if (!found) return { ok: false, error: 'Você não está em uma sala.' };
+    const { room, playerId } = found;
+    if (room.state.phase !== 'playing') {
+      return { ok: false, error: 'O X1 só pode ser desafiado com a partida em andamento.' };
+    }
+
+    const me = room.state.players[playerId];
+    const target = room.state.players[targetPlayerId];
+    if (!me || !target || targetPlayerId === playerId) {
+      return { ok: false, error: 'Escolha um amigo válido para o X1.' };
+    }
+    if (!DUEL_GAMES.some((g) => g.id === gameId)) {
+      return { ok: false, error: 'Modalidade de X1 inválida.' };
+    }
+
+    const cleanBet = Math.round(clamp(Number(bet) || 50, 50, 500));
+    if (me.chips < cleanBet) {
+      return { ok: false, error: 'Você não tem fichas suficientes para apostar nesse X1.' };
+    }
+    if (target.chips < cleanBet) {
+      return { ok: false, error: `${target.name} não tem ${cleanBet} 🪙 para cobrir o desafio!` };
+    }
+
+    const now = Date.now();
+    room.state.pendingDuels = room.state.pendingDuels.filter(
+      (d) => d.expiresAt > now && !(d.fromId === me.id && d.toId === target.id),
+    );
+
+    const gameLabel = DUEL_GAMES.find((g) => g.id === gameId)?.label ?? gameId;
+    const challenge: DuelChallenge = {
+      id: makeId('duel'),
+      fromId: me.id,
+      fromName: me.name,
+      toId: target.id,
+      toName: target.name,
+      gameId,
+      bet: cleanBet,
+      expiresAt: now + 20_000,
+    };
+    room.state.pendingDuels.push(challenge);
+
+    pushFeed(
+      this.ctx,
+      room,
+      'allin',
+      `⚔️ ${me.name} desafiou ${target.name} pro X1 em ${gameLabel} valendo +${cleanBet} 🪙!`,
+      { actorId: me.id, actorName: me.name, amount: cleanBet },
+    );
+    broadcastRoomState(this.ctx, room);
+    return { ok: true };
+  }
+
+  respondDuel(socket: TypedSocket, challengeId: string, accept: boolean): AckResponse {
+    const found = this.getRoomBySocket(socket.id);
+    if (!found) return { ok: false, error: 'Você não está em uma sala.' };
+    const { room, playerId } = found;
+    const me = room.state.players[playerId];
+    if (!me) return { ok: false, error: 'Jogador não encontrado.' };
+
+    const idx = room.state.pendingDuels.findIndex(
+      (d) => d.id === challengeId && d.toId === playerId,
+    );
+    if (idx === -1) {
+      return { ok: false, error: 'Desafio X1 expirado ou não encontrado.' };
+    }
+    const ch = room.state.pendingDuels[idx]!;
+    room.state.pendingDuels.splice(idx, 1);
+
+    if (!accept) {
+      pushFeed(this.ctx, room, 'system', `🏃 ${me.name} correu do X1 contra ${ch.fromName}!`);
+      broadcastRoomState(this.ctx, room);
+      return { ok: true };
+    }
+
+    const challenger = room.state.players[ch.fromId];
+    if (!challenger) {
+      broadcastRoomState(this.ctx, room);
+      return { ok: false, error: 'Desafiante saiu da sala.' };
+    }
+    if (challenger.chips < ch.bet || me.chips < ch.bet) {
+      broadcastRoomState(this.ctx, room);
+      return { ok: false, error: 'Um dos jogadores não tem mais fichas suficientes para o X1.' };
+    }
+
+    const activeDuel = {
+      id: ch.id,
+      gameId: ch.gameId,
+      bet: ch.bet,
+      challengerId: challenger.id,
+      challengerName: challenger.name,
+      opponentId: me.id,
+      opponentName: me.name,
+      startedAt: Date.now(),
+    };
+    room.state.activeDuel = activeDuel;
+
+    seatPlayerAtTable(this.ctx, room, challenger, ch.gameId);
+    seatPlayerAtTable(this.ctx, room, me, ch.gameId);
+
+    this.ctx.io.to(room.state.code).emit('duel:started', { duel: activeDuel });
+    speakDono(
+      this.ctx,
+      room,
+      'allin',
+      `X1 FECHADO! ${challenger.name} vs ${me.name} VALENDO +${ch.bet} 🪙 BÔNUS!`,
+    );
+    pushFeed(
+      this.ctx,
+      room,
+      'allin',
+      `⚔️ X1 FECHADO! ${challenger.name} vs ${me.name} valendo +${ch.bet} 🪙 bônus!`,
+      { actorId: me.id, actorName: me.name, amount: ch.bet },
+    );
+    broadcastRoomState(this.ctx, room);
+    return { ok: true };
   }
 
   handleDisconnect(socket: TypedSocket): void {

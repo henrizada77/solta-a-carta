@@ -24,6 +24,7 @@ import {
   updatePlayerTitle,
 } from '../helpers.js';
 import type { ServerContext, ServerRoom } from '../types.js';
+import { progressContract } from '../contracts.js';
 
 const SUITS: readonly CardSuit[] = ['hearts', 'diamonds', 'clubs', 'spades'];
 const RANKS: readonly CardRank[] = [
@@ -197,6 +198,9 @@ function dealInitialCards(ctx: ServerContext, room: ServerRoom, now: number): vo
     hand.cards = [drawCard(room), drawCard(room)];
     hand.score = computeBlackjackScore(hand.cards);
     hand.status = hand.score === 21 ? 'blackjack' : 'playing';
+    if (hand.score === 21) {
+      progressContract(ctx, room, hand.playerId, 'blackjack_21', 1);
+    }
   }
 
   bj.dealerCards = [drawCard(room, false), drawCard(room, true)];
@@ -291,6 +295,7 @@ export function blackjackHit(
 
   if (hand.score === 21) {
     hand.status = 'stand';
+    progressContract(ctx, room, hand.playerId, 'blackjack_21', 1);
     advanceTurn(ctx, room, now);
     return { ok: true };
   }
@@ -426,6 +431,7 @@ function settleBlackjack(ctx: ServerContext, room: ServerRoom, now: number): voi
         if (hand.isAllIn) {
           player.stats.allInWins += 1;
           player.stats.allInStreak += 1;
+          progressContract(ctx, room, player.id, 'allin_winner', 1);
           if (room.state.activeRuleCard?.id === 'allin-bounty') {
             applyChipDelta(room, player.id, 200, 'allin_bounty');
           }

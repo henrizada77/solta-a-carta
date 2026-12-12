@@ -16,6 +16,7 @@ import {
   updatePlayerTitle,
 } from '../helpers.js';
 import type { ServerContext, ServerRoom } from '../types.js';
+import { progressContract } from '../contracts.js';
 
 const BETTING_MS = 10_000;
 const CRASHED_PAUSE_MS = 4_000;
@@ -201,9 +202,13 @@ export function cashoutRocket(
     if (bet.isAllIn) {
       player.stats.allInWins += 1;
       player.stats.allInStreak += 1;
+      progressContract(ctx, room, playerId, 'allin_winner', 1);
       if (room.state.activeRuleCard?.id === 'allin-bounty') {
         applyChipDelta(room, playerId, 200, 'allin_bounty');
       }
+    }
+    if (cashoutMult >= 4.0) {
+      progressContract(ctx, room, playerId, 'rocket_4x', 1);
     }
     if (room.state.hotTable === 'rocket' && net > 0) {
       const bonus = Math.min(50, Math.max(10, Math.round(net * 0.1)));

@@ -25,9 +25,15 @@ import {
   broadcastRoomState,
   pickRandom,
   pushFeed,
+  recomputeNetWorth,
   speakDono,
   updatePlayerTitle,
 } from './helpers.js';
+import {
+  assignContractsForRoom,
+  clearRoomContracts,
+  getPlayerContract,
+} from './contracts.js';
 import type { ServerContext, ServerRoom } from './types.js';
 
 const VAULT_EVENT_KINDS: readonly VaultEventKind[] = [
@@ -98,7 +104,10 @@ export function startMatchTimers(ctx: ServerContext, room: ServerRoom, now: numb
   room.state.vaultEvent = null;
   room.state.activeRuleCard = null;
   room.state.pendingRuleVote = null;
+  room.state.pendingDuels = [];
+  room.state.activeDuel = null;
 
+  assignContractsForRoom(ctx, room);
   rotateHotTable(ctx, room, now, false);
 
   startRouletteBetting(room, now, false);
@@ -485,8 +494,39 @@ export function finishMatch(ctx: ServerContext, room: ServerRoom): void {
   room.state.activeRescue = null;
   room.state.vaultEvent = null;
   room.state.pendingRuleVote = null;
+  room.state.pendingDuels = [];
+  room.state.activeDuel = null;
 
   const players = Object.values(room.state.players);
+  const revealedContracts = new Map<
+    string,
+    { title: string; emoji: string; completed: boolean; rewardChips: number }
+  >();
+
+  for (const p of players) {
+    const c = getPlayerContract(room, p.id);
+    if (!c) continue;
+    revealedContracts.set(p.id, {
+      title: c.title,
+      emoji: c.emoji,
+      completed: c.completed,
+      rewardChips: c.completed ? c.rewardChips : 0,
+    });
+    if (c.completed) {
+      applyChipDelta(room, p.id, c.rewardChips, 'allin_bounty');
+      p.zoeiraStars += c.rewardStars;
+      recomputeNetWorth(p);
+      pushFeed(
+        ctx,
+        room,
+        'win',
+        `🕵️ CONTRATO REVELADO! ${p.name} cumpriu "${c.title}" e faturou +${c.rewardChips} 🪙!`,
+        { actorId: p.id, actorName: p.name, amount: c.rewardChips },
+      );
+    }
+  }
+  clearRoomContracts(room);
+
   const sorted = [...players].sort((a, b) => {
     const netA = a.chips - a.rebirthDebt;
     const netB = b.chips - b.rebirthDebt;
@@ -586,6 +626,7 @@ export function finishMatch(ctx: ServerContext, room: ServerRoom): void {
       finalBankroll: p.chips - p.rebirthDebt,
       earnedStars,
       title: p.title,
+      contractBonus: revealedContracts.get(p.id),
     };
   });
 
@@ -621,6 +662,14 @@ export function tickRoomSecond(ctx: ServerContext, room: ServerRoom, now: number
   }
   if (emoteCleared) {
     broadcastRoomState(ctx, room);
+  }
+
+  if (room.state.pendingDuels.length > 0) {
+    const before = room.state.pendingDuels.length;
+    room.state.pendingDuels = room.state.pendingDuels.filter((d) => d.expiresAt > now);
+    if (room.state.pendingDuels.length !== before) {
+      broadcastRoomState(ctx, room);
+    }
   }
 
   tickRescueWindow(ctx, room, now);

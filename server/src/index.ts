@@ -301,6 +301,18 @@ io.on('connection', (socket) => {
     handleJukeboxEnded(ctx, found.room, trackId);
   });
 
+  socket.on('social:toast_drink', ({ targetPlayerId }, cb) => {
+    reply(socket, cb, roomManager.toastDrink(socket, targetPlayerId));
+  });
+
+  socket.on('duel:challenge', ({ targetPlayerId, gameId, bet }, cb) => {
+    reply(socket, cb, roomManager.challengeDuel(socket, targetPlayerId, gameId, bet));
+  });
+
+  socket.on('duel:respond', ({ challengeId, accept }, cb) => {
+    reply(socket, cb, roomManager.respondDuel(socket, challengeId, accept));
+  });
+
   socket.on('disconnect', () => {
     roomManager.handleDisconnect(socket);
   });

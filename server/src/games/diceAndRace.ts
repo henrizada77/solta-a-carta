@@ -407,17 +407,75 @@ function handleCorridaCaramelos(
   const pos = [0, 0, 0, 0];
   const frames: number[][] = [[0, 0, 0, 0]];
   const hazardTarget = (dog + 1 + Math.floor(Math.random() * 3)) % 4;
+  const events: Array<{
+    step: number;
+    dog: number;
+    kind: 'chinelo' | 'motoboy' | 'poca' | 'petisco' | 'sprint';
+    line: string;
+  }> = [];
 
-  for (let step = 0; step < 22; step++) {
+  const chineloStep = 4 + Math.floor(Math.random() * 4);
+  const chineloDog = Math.floor(Math.random() * 4);
+  const motoboyStep = 9 + Math.floor(Math.random() * 4);
+  const motoboyDog = Math.floor(Math.random() * 4);
+  const pocaStep = hazard ? 10 : 12 + Math.floor(Math.random() * 4);
+  const pocaDog = hazard ? hazardTarget : (dog + 2) % 4;
+  let sprintAdded = false;
+
+  for (let step = 0; step < 26; step++) {
     for (let d = 0; d < 4; d++) {
-      let stepGain = 3.2 + Math.random() * 4.8;
-      if (d === dog && boost && step >= 6 && step <= 14) {
-        stepGain += 1.45;
+      let stepGain = 2.9 + Math.random() * 4.4;
+      if (d === dog && boost && step >= 6 && step <= 16) {
+        stepGain += 1.35;
+        if (step === 6) {
+          events.push({
+            step,
+            dog: d,
+            kind: 'petisco',
+            line: `🦴 PETISCO TURBO! ${DOG_NAMES[d]} ligou o nitro das 4 patas!`,
+          });
+        }
       }
-      if (d === hazardTarget && hazard && step >= 8 && step <= 13) {
+      if (d === chineloDog && step === chineloStep) {
+        stepGain *= 0.25;
+        events.push({
+          step,
+          dog: d,
+          kind: 'chinelo',
+          line: `🩴 VOOU UM CHINELO HAVAIANA! ${DOG_NAMES[d]} desviou no susto!`,
+        });
+      }
+      if (d === motoboyDog && step === motoboyStep) {
+        stepGain += 3.6;
+        events.push({
+          step,
+          dog: d,
+          kind: 'motoboy',
+          line: `🏍️ MOTOBOY CORTANDO GIRO! ${DOG_NAMES[d]} pegou vácuo e disparou!`,
+        });
+      }
+      if (d === pocaDog && step === pocaStep) {
+        stepGain *= 0.3;
+        events.push({
+          step,
+          dog: d,
+          kind: 'poca',
+          line: `💦 SPLASH! ${DOG_NAMES[d]} escorregou na poça d'água!`,
+        });
+      }
+      if (hazard && d === hazardTarget && step >= 8 && step <= 13) {
         stepGain *= 0.45;
       }
       pos[d] = Math.min(100, Number((pos[d]! + stepGain).toFixed(1)));
+      if (!sprintAdded && pos[d]! >= 78) {
+        sprintAdded = true;
+        events.push({
+          step,
+          dog: d,
+          kind: 'sprint',
+          line: `🎙️ É TESTE PRA CARDÍACO! ${DOG_NAMES[d]} vem voando na reta final!`,
+        });
+      }
     }
     frames.push([...pos]);
     if (pos.some((p) => p >= 100)) break;
@@ -443,6 +501,7 @@ function handleCorridaCaramelos(
       winner,
       order,
       frames,
+      events,
       boost,
       hazard,
       dogs: [...DOG_NAMES],

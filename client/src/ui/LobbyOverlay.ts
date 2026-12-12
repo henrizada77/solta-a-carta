@@ -29,10 +29,19 @@ import { sfx } from '../audio/sfx';
 import { AMBIENT_MEMES, WIN_MEMES, randomMeme } from './memes';
 import {
   getInviteCodeFromUrl,
+  loadSavedLooks,
   loadStoredProfile,
+  saveLookSlot,
   saveStoredProfile,
   socketClient,
 } from '../net/socketClient';
+import {
+  cycleGraphicsQuality,
+  GRAPHICS_LABELS,
+  loadGraphicsQuality,
+  onGraphicsQualityChange,
+  type GraphicsQuality,
+} from '../scene/graphics';
 
 export interface LobbyCallbacks {
   onJoinedRoom: (roomCode: string, playerId: string) => void;
@@ -173,6 +182,16 @@ export class AvatarCustomizerWidget {
             <button type="button" class="pill-choice" data-focus="face" title="Zoom no rosto">😀 Rosto</button>
             <button type="button" class="pill-choice active" data-action="toggle-spin" title="Girar sozinho">🔄</button>
             <button type="button" class="pill-choice" data-action="randomize" title="Sortear visual completo">🎲</button>
+          </div>
+
+          <div class="saved-looks-bar" data-role="saved-looks">
+            <span class="field-label" style="margin:0; grid-column: 1 / -1;">Looks Salvos (clique pra vestir • 💾 salva)</span>
+            <button type="button" class="pill-choice look-btn" data-look-load="0">Look 1</button>
+            <button type="button" class="pill-choice look-save-btn" data-look-save="0" title="Salvar no Look 1">💾</button>
+            <button type="button" class="pill-choice look-btn" data-look-load="1">Look 2</button>
+            <button type="button" class="pill-choice look-save-btn" data-look-save="1" title="Salvar no Look 2">💾</button>
+            <button type="button" class="pill-choice look-btn" data-look-load="2">Look 3</button>
+            <button type="button" class="pill-choice look-save-btn" data-look-save="2" title="Salvar no Look 3">💾</button>
           </div>
         </div>
 
@@ -330,6 +349,42 @@ export class AvatarCustomizerWidget {
     });
     this.mount.querySelector('[data-action="randomize"]')?.addEventListener('click', () => {
       this.randomizeAvatar();
+    });
+
+    // Saved Looks (1 / 2 / 3)
+    const syncLooksUi = () => {
+      const looks = loadSavedLooks();
+      [0, 1, 2].forEach((i) => {
+        const loadBtn = this.mount.querySelector<HTMLButtonElement>(`[data-look-load="${i}"]`);
+        if (loadBtn) {
+          const has = Boolean(looks[i]);
+          loadBtn.textContent = has ? `Look ${i + 1} ✓` : `Look ${i + 1}`;
+          loadBtn.classList.toggle('active-gold', has);
+          loadBtn.disabled = !has;
+        }
+      });
+    };
+    syncLooksUi();
+
+    ([0, 1, 2] as const).forEach((idx) => {
+      this.mount.querySelector(`[data-look-save="${idx}"]`)?.addEventListener('click', () => {
+        sfx.playCoin();
+        saveLookSlot(idx, this.avatar);
+        syncLooksUi();
+      });
+      this.mount.querySelector(`[data-look-load="${idx}"]`)?.addEventListener('click', () => {
+        const looks = loadSavedLooks();
+        const saved = looks[idx];
+        if (!saved) return;
+        sfx.playClick();
+        this.avatar = {
+          ...structuredClone(DEFAULT_AVATAR),
+          ...structuredClone(saved),
+          equipped: { ...(saved.equipped ?? {}) },
+        };
+        this.refreshAllControls();
+        this.emitChange();
+      });
     });
 
     this.mount.querySelector('[data-action="clear-wardrobe"]')?.addEventListener('click', () => {
@@ -835,6 +890,9 @@ export class LobbyOverlay {
   private elDrawerBackdrop!: HTMLElement;
   private elDrawerScroll!: HTMLElement;
   private elMuteBtn!: HTMLButtonElement;
+  private elGraphicsBtn!: HTMLButtonElement;
+  private graphicsQuality: GraphicsQuality = loadGraphicsQuality();
+  private unsubGraphics: (() => void) | null = null;
   private elDonoMeme!: HTMLElement;
   private donoMemeTimer: number | null = null;
   private lastDonoMeme = '';
@@ -894,6 +952,9 @@ export class LobbyOverlay {
           <div class="lobby-header-actions">
             <button type="button" class="btn btn-cyan btn-sm" data-action="open-catalog">
               Catálogo (20 Jogos &amp; Cosméticos)
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" data-action="cycle-graphics">
+              ⚙️ Gráficos: ${GRAPHICS_LABELS[this.graphicsQuality]}
             </button>
             <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-mute">
               ${sfx.isMuted() ? '🔇 Som: OFF' : '🔊 Som: ON'}
@@ -1013,6 +1074,13 @@ export class LobbyOverlay {
     this.elDrawerBackdrop = this.root.querySelector('[data-role="catalog-drawer"]') as HTMLElement;
     this.elDrawerScroll = this.root.querySelector('[data-role="drawer-scroll"]') as HTMLElement;
     this.elMuteBtn = this.root.querySelector('[data-action="toggle-mute"]') as HTMLButtonElement;
+    this.elGraphicsBtn = this.root.querySelector('[data-action="cycle-graphics"]') as HTMLButtonElement;
+    this.unsubGraphics = onGraphicsQualityChange((q) => {
+      this.graphicsQuality = q;
+      if (this.elGraphicsBtn) {
+        this.elGraphicsBtn.textContent = `⚙️ Gráficos: ${GRAPHICS_LABELS[q]}`;
+      }
+    });
     this.elDonoMeme = this.root.querySelector('[data-role="dono-meme"]') as HTMLElement;
 
     this.startDonoMeme();
@@ -1100,6 +1168,11 @@ export class LobbyOverlay {
       sfx.toggleMute();
       this.syncMuteButton();
       if (!sfx.isMuted()) sfx.playClick();
+    });
+
+    this.elGraphicsBtn?.addEventListener('click', () => {
+      sfx.playClick();
+      cycleGraphicsQuality(this.graphicsQuality);
     });
 
     this.root.querySelector('[data-action="open-catalog"]')?.addEventListener('click', () => {
@@ -1276,6 +1349,8 @@ export class LobbyOverlay {
 
   public dispose(): void {
     window.removeEventListener('resize', this.onWindowResize);
+    this.unsubGraphics?.();
+    this.unsubGraphics = null;
     if (this.donoMemeTimer !== null) {
       window.clearInterval(this.donoMemeTimer);
       this.donoMemeTimer = null;

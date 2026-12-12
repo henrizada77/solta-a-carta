@@ -1,4 +1,7 @@
 import {
+  DUEL_GAMES,
+  type DuelChallenge,
+  type DuelGameId,
   GAME_CATALOG,
   HOUSE_LOAN_AMOUNT,
   HOUSE_LOAN_THRESHOLD,
@@ -48,6 +51,11 @@ export class SocialModals {
   private lastRuleVoteId = '';
   private lastFinished = false;
   private tickTimer: number | null = null;
+  private activePlayerId: string | null = null;
+  private lastDuelInviteId = '';
+  private podiumMinimized = false;
+  private selectedDuelGame: DuelGameId = 'sinuca-boteco';
+  private selectedDuelBet = 100;
 
   private elVaultModal!: HTMLElement;
   private elRescueModal!: HTMLElement;
@@ -55,7 +63,9 @@ export class SocialModals {
   private elMinimapModal!: HTMLElement;
   private elMirrorModal!: HTMLElement;
   private elNpcModal!: HTMLElement;
+  private elPlayerModal!: HTMLElement;
   private elRuleToast!: HTMLElement;
+  private elDuelToast!: HTMLElement;
   private elPodiumModal!: HTMLElement;
 
   constructor(mount: HTMLElement, callbacks: SocialModalsCallbacks) {
@@ -70,7 +80,9 @@ export class SocialModals {
       <div class="modal-backdrop hidden" data-modal="minimap"></div>
       <div class="modal-backdrop hidden" data-modal="mirror"></div>
       <div class="modal-backdrop hidden" data-modal="npc"></div>
+      <div class="modal-backdrop hidden" data-modal="player"></div>
       <div class="placa placa-neon-magenta rule-vote-toast hidden" data-modal="rule-vote"></div>
+      <div class="placa placa-neon-cyan duel-invite-toast hidden" data-modal="duel-invite"></div>
       <div class="modal-backdrop hidden" data-modal="podium"></div>
     `;
 
@@ -80,7 +92,9 @@ export class SocialModals {
     this.elMinimapModal = this.root.querySelector('[data-modal="minimap"]') as HTMLElement;
     this.elMirrorModal = this.root.querySelector('[data-modal="mirror"]') as HTMLElement;
     this.elNpcModal = this.root.querySelector('[data-modal="npc"]') as HTMLElement;
+    this.elPlayerModal = this.root.querySelector('[data-modal="player"]') as HTMLElement;
     this.elRuleToast = this.root.querySelector('[data-modal="rule-vote"]') as HTMLElement;
+    this.elDuelToast = this.root.querySelector('[data-modal="duel-invite"]') as HTMLElement;
     this.elPodiumModal = this.root.querySelector('[data-modal="podium"]') as HTMLElement;
 
     this.elLoansModal.addEventListener('click', (e) => {
@@ -95,6 +109,9 @@ export class SocialModals {
     this.elNpcModal.addEventListener('click', (e) => {
       if (e.target === this.elNpcModal) this.closeNpcBanterModal();
     });
+    this.elPlayerModal.addEventListener('click', (e) => {
+      if (e.target === this.elPlayerModal) this.closePlayerInteractModal();
+    });
 
     this.tickTimer = window.setInterval(() => {
       this.updateCountdowns();
@@ -102,7 +119,13 @@ export class SocialModals {
   }
 
   public isOverlayModalOpen(): boolean {
-    return this.loansOpen || this.minimapOpen || this.mirrorOpen || this.activeNpcId !== null;
+    return (
+      this.loansOpen ||
+      this.minimapOpen ||
+      this.mirrorOpen ||
+      this.activeNpcId !== null ||
+      this.activePlayerId !== null
+    );
   }
 
   public closeInteractiveModals(): void {
@@ -110,12 +133,14 @@ export class SocialModals {
     this.closeMinimapModal();
     this.closeMirrorModal();
     this.closeNpcBanterModal();
+    this.closePlayerInteractModal();
   }
 
   public openLoansDrawer(): void {
     this.closeMinimapModal();
     this.closeMirrorModal();
     this.closeNpcBanterModal();
+    this.closePlayerInteractModal();
     this.loansOpen = true;
     if (this.room && this.localPlayerId) {
       this.renderLoansModal(this.room, this.localPlayerId);
@@ -192,11 +217,177 @@ export class SocialModals {
     this.elNpcModal.innerHTML = '';
   }
 
+  public openPlayerInteractModal(targetPlayerId: string): void {
+    this.closeLoansDrawer();
+    this.closeMinimapModal();
+    this.closeMirrorModal();
+    this.closeNpcBanterModal();
+
+    if (!this.room || !this.localPlayerId || targetPlayerId === this.localPlayerId) {
+      return;
+    }
+    const target = this.room.players[targetPlayerId];
+    const me = this.room.players[this.localPlayerId];
+    if (!target || !me) {
+      this.callbacks.onToast('Esse jogador saiu do boteco.', 'error');
+      return;
+    }
+
+    this.activePlayerId = targetPlayerId;
+    this.renderPlayerInteractModal(target, me);
+  }
+
+  public closePlayerInteractModal(): void {
+    if (this.activePlayerId !== null) {
+      AvatarPortrait.shared().detach();
+    }
+    this.activePlayerId = null;
+    this.elPlayerModal.classList.add('hidden');
+    this.elPlayerModal.innerHTML = '';
+  }
+
+  private renderPlayerInteractModal(
+    target: RoomState['players'][string],
+    me: RoomState['players'][string],
+  ): void {
+    const gamePills = DUEL_GAMES.map(
+      (g) => `
+        <button type="button" class="pill-choice ${this.selectedDuelGame === g.id ? 'active' : ''}" data-duel-game="${g.id}">
+          ${g.emoji} ${this.escape(g.label)}
+        </button>
+      `,
+    ).join('');
+
+    const bets = [50, 100, 250, 500];
+    const betPills = bets
+      .map(
+        (b) => `
+        <button type="button" class="pill-choice mono-num ${this.selectedDuelBet === b ? 'active' : ''}" data-duel-bet="${b}">
+          ${b} 🪙
+        </button>
+      `,
+      )
+      .join('');
+
+    const canDuel = this.room?.phase === 'playing' && !target.seatedTable && me.chips >= this.selectedDuelBet && target.chips >= this.selectedDuelBet;
+    const statusNote = target.seatedTable
+      ? 'Jogador já está sentado numa mesa.'
+      : this.room?.phase !== 'playing'
+        ? 'X1 liberado quando a partida começar.'
+        : '';
+
+    this.elPlayerModal.classList.remove('hidden');
+    this.elPlayerModal.innerHTML = `
+      <div class="placa placa-neon-cyan modal-card" role="dialog" aria-label="Interação com ${this.escape(target.name)}" style="max-width:520px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
+          <div>
+            <span class="badge badge-cyan">🤝 RESENHA NO BOTECO</span>
+            <h2 class="lobby-title" style="font-size:1.35rem; margin-top:4px;">${this.escape(target.name)}</h2>
+          </div>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="close-player">Fechar (Esc)</button>
+        </div>
+
+        <div class="npc-banter-hero">
+          <div class="npc-portrait-frame" data-role="player-portrait-slot"></div>
+          <div class="npc-banter-bubble" style="display:flex; flex-direction:column; gap:8px; justify-content:center;">
+            <div style="display:flex; flex-wrap:wrap; gap:6px;">
+              <span class="badge badge-gold mono-num">🪙 ${target.chips.toLocaleString('pt-BR')}</span>
+              <span class="badge badge-dark mono-num">⭐ ${target.zoeiraStars}</span>
+              ${target.isCaloteiro ? '<span class="badge badge-red">🤡 CALOTEIRO</span>' : ''}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-action="player-toast">
+              🥃 Brindar Água de Bandido
+            </button>
+          </div>
+        </div>
+
+        <div class="placa-muted" style="padding:12px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong style="font-size:0.95rem; color:var(--gold);">⚔️ Desafiar pro X1 (Aposta Extra)</strong>
+            ${statusNote ? `<span style="font-size:0.74rem; color:var(--cream-muted);">${this.escape(statusNote)}</span>` : ''}
+          </div>
+          <div class="pill-choice-row" style="flex-wrap:wrap;">${gamePills}</div>
+          <div class="pill-choice-row">${betPills}</div>
+          <button type="button" class="btn btn-magenta" data-action="player-duel" ${!canDuel ? 'disabled' : ''}>
+            ⚔️ DESAFIAR (${this.selectedDuelBet} 🪙)
+          </button>
+        </div>
+      </div>
+    `;
+
+    const slot = this.elPlayerModal.querySelector<HTMLElement>('[data-role="player-portrait-slot"]');
+    if (slot) {
+      const portrait = AvatarPortrait.shared();
+      portrait.setAvatar(target.avatar);
+      portrait.attach(slot);
+      portrait.react('idle');
+    }
+
+    this.elPlayerModal.querySelector('[data-action="close-player"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      this.closePlayerInteractModal();
+    });
+
+    this.elPlayerModal.querySelector('[data-action="player-toast"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      void socketClient.toastDrink(target.id).then((res) => {
+        if (!res.ok) {
+          this.callbacks.onToast(res.error);
+        } else {
+          this.closePlayerInteractModal();
+        }
+      });
+    });
+
+    this.elPlayerModal.querySelectorAll<HTMLElement>('[data-duel-game]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.playClick();
+        const gid = btn.dataset.duelGame as DuelGameId | undefined;
+        if (gid) {
+          this.selectedDuelGame = gid;
+          if (this.room && this.localPlayerId && this.activePlayerId) {
+            const t = this.room.players[this.activePlayerId];
+            const m = this.room.players[this.localPlayerId];
+            if (t && m) this.renderPlayerInteractModal(t, m);
+          }
+        }
+      });
+    });
+
+    this.elPlayerModal.querySelectorAll<HTMLElement>('[data-duel-bet]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        sfx.playClick();
+        const bet = Number(btn.dataset.duelBet || '100');
+        if (Number.isFinite(bet) && bet > 0) {
+          this.selectedDuelBet = bet;
+          if (this.room && this.localPlayerId && this.activePlayerId) {
+            const t = this.room.players[this.activePlayerId];
+            const m = this.room.players[this.localPlayerId];
+            if (t && m) this.renderPlayerInteractModal(t, m);
+          }
+        }
+      });
+    });
+
+    this.elPlayerModal.querySelector('[data-action="player-duel"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      void socketClient.challengeDuel(target.id, this.selectedDuelGame, this.selectedDuelBet).then((res) => {
+        if (!res.ok) {
+          this.callbacks.onToast(res.error);
+        } else {
+          this.callbacks.onToast(`⚔️ Desafio X1 enviado para ${target.name}!`, 'info');
+          this.closePlayerInteractModal();
+        }
+      });
+    });
+  }
+
   public hideAll(): void {
     this.closeInteractiveModals();
     this.elVaultModal.classList.add('hidden');
     this.elRescueModal.classList.add('hidden');
     this.elRuleToast.classList.add('hidden');
+    this.elDuelToast.classList.add('hidden');
     this.elPodiumModal.classList.add('hidden');
   }
 
@@ -247,14 +438,32 @@ export class SocialModals {
       this.elRuleToast.classList.add('hidden');
     }
 
+    const now = Date.now();
+    const pendingDuel =
+      room.phase === 'playing'
+        ? (room.pendingDuels ?? []).find((d) => d.toId === localPlayerId && d.expiresAt > now)
+        : undefined;
+    if (pendingDuel) {
+      if (pendingDuel.id !== this.lastDuelInviteId) {
+        this.lastDuelInviteId = pendingDuel.id;
+        sfx.playAllInHorn();
+      }
+      this.renderDuelInviteToast(pendingDuel);
+    } else {
+      this.lastDuelInviteId = '';
+      this.elDuelToast.classList.add('hidden');
+    }
+
     if (room.phase === 'finished' && room.podium) {
       if (!this.lastFinished) {
         this.lastFinished = true;
+        this.podiumMinimized = false;
         sfx.playWin();
       }
       this.renderPodiumModal(room, localPlayerId);
     } else {
       this.lastFinished = false;
+      this.podiumMinimized = false;
       this.elPodiumModal.classList.add('hidden');
     }
   }
@@ -913,6 +1122,48 @@ export class SocialModals {
   /* ========================================================================
      5. END-OF-MATCH PODIUM + TROPHIES + ZOEIRA STARS (⭐)
      ======================================================================== */
+  private renderDuelInviteToast(duel: DuelChallenge): void {
+    const gameMeta = DUEL_GAMES.find((g) => g.id === duel.gameId);
+    const gameTitle = gameMeta ? `${gameMeta.emoji} ${gameMeta.label}` : duel.gameId;
+
+    this.elDuelToast.classList.remove('hidden');
+    this.elDuelToast.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+        <span class="badge badge-cyan">⚔️ DESAFIO X1!</span>
+        <span class="badge badge-dark mono-num" data-countdown-end="${duel.expiresAt}">18s</span>
+      </div>
+      <div style="font-size:0.9rem;">
+        <strong>${this.escape(duel.fromName)}</strong> te chamou pro X1 em <strong>${this.escape(gameTitle)}</strong>!
+      </div>
+      <div class="mono-num" style="font-size:0.84rem; color:var(--gold);">
+        Aposta extra da mesa: ${duel.bet.toLocaleString('pt-BR')} 🪙
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button type="button" class="btn btn-primary btn-sm" style="flex:1;" data-action="duel-accept">
+          ✅ Aceitar X1
+        </button>
+        <button type="button" class="btn btn-danger btn-sm" style="flex:1;" data-action="duel-decline">
+          🏃 Correr
+        </button>
+      </div>
+    `;
+
+    this.elDuelToast.querySelector('[data-action="duel-accept"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      void socketClient.respondDuel(duel.id, true).then((res) => {
+        if (!res.ok) this.callbacks.onToast(res.error);
+        this.elDuelToast.classList.add('hidden');
+      });
+    });
+    this.elDuelToast.querySelector('[data-action="duel-decline"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      void socketClient.respondDuel(duel.id, false).then((res) => {
+        if (!res.ok) this.callbacks.onToast(res.error);
+        this.elDuelToast.classList.add('hidden');
+      });
+    });
+  }
+
   private renderPodiumModal(room: RoomState, localId: string): void {
     const podium = room.podium ?? [];
     const trophies = room.trophies ?? [];
@@ -922,11 +1173,17 @@ export class SocialModals {
     const podiumHtml = podium
       .map((p) => {
         const medal = p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : p.rank === 3 ? '🥉' : `#${p.rank}`;
+        const contractBadge = p.contractBonus
+          ? p.contractBonus.completed
+            ? `<div style="font-size:0.72rem; color:var(--neon-cyan); margin-top:2px;">🕵️ ${p.contractBonus.emoji} ${this.escape(p.contractBonus.title)} (+${p.contractBonus.rewardChips} 🪙)</div>`
+            : `<div style="font-size:0.7rem; color:var(--cream-muted); opacity:0.72; margin-top:2px;">🕵️ Contrato falhou: ${this.escape(p.contractBonus.title)}</div>`
+          : '';
         return `
           <div class="podium-row ${p.rank === 1 ? 'rank-1' : ''}">
             <div>
               <strong style="font-size:0.98rem;">${medal} ${this.escape(p.playerName)}</strong>
               <div style="font-size:0.75rem; color:var(--cream-muted);">${this.escape(p.title)}</div>
+              ${contractBadge}
             </div>
             <div style="text-align:right;">
               <div class="mono-num" style="color:var(--gold); font-size:1rem;">${p.finalBankroll.toLocaleString('pt-BR')} 🪙</div>
@@ -951,10 +1208,29 @@ export class SocialModals {
       )
       .join('');
 
-    this.elPodiumModal.classList.remove('hidden');
+    this.elPodiumModal.className = `modal-backdrop podium-dock${this.podiumMinimized ? ' podium-minimized' : ''}`;
+
+    if (this.podiumMinimized) {
+      this.elPodiumModal.innerHTML = `
+        <div class="placa placa-gold" style="pointer-events:auto; padding:10px 14px; display:flex; align-items:center; gap:10px;">
+          <strong style="font-size:0.86rem;">🏆 Pódio 3D ao Vivo</strong>
+          <button type="button" class="btn btn-primary btn-sm" data-action="toggle-podium-view">📊 Abrir Placar Final</button>
+        </div>
+      `;
+      this.elPodiumModal.querySelector('[data-action="toggle-podium-view"]')?.addEventListener('click', () => {
+        sfx.playClick();
+        this.podiumMinimized = false;
+        this.renderPodiumModal(room, localId);
+      });
+      return;
+    }
+
     this.elPodiumModal.innerHTML = `
       <div class="placa placa-gold modal-card" role="dialog" aria-label="Pódio Final da Partida">
-        <h2 class="lobby-title" style="font-size:1.55rem; text-align:center;">FIM DE NOITE NO BOTECO!</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <h2 class="lobby-title" style="font-size:1.35rem;">FIM DE NOITE NO BOTECO!</h2>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-podium-view">🎬 Admirar Pódio 3D</button>
+        </div>
         <div style="display:flex; flex-direction:column; gap:8px;">${podiumHtml}</div>
         ${
           trophies.length > 0
@@ -975,6 +1251,12 @@ export class SocialModals {
         }
       </div>
     `;
+
+    this.elPodiumModal.querySelector('[data-action="toggle-podium-view"]')?.addEventListener('click', () => {
+      sfx.playClick();
+      this.podiumMinimized = true;
+      this.renderPodiumModal(room, localId);
+    });
 
     this.elPodiumModal.querySelector('[data-action="play-again"]')?.addEventListener('click', () => {
       sfx.playClick();

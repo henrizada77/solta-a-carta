@@ -11,6 +11,8 @@ import {
   type RoomState,
 } from '@cassino/shared';
 import { mountModel } from './AssetLoader.js';
+import { buildAvatar, type AvatarRig } from './AvatarBuilder.js';
+import type { GraphicsQuality } from './graphics.js';
 
 export interface WorldCollider {
   x: number;
@@ -27,6 +29,7 @@ export interface HallBuildResult {
   jukeboxWorldPos: THREE.Vector3;
   colliders: WorldCollider[];
   stationCount: number;
+  setGraphicsQuality: (q: GraphicsQuality) => void;
   update: (dt: number, elapsed: number, room: RoomState | null) => void;
   triggerRocketCrash: () => void;
   dispose: () => void;
@@ -959,14 +962,14 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     new THREE.TorusGeometry(2.7, 0.055, 6, 28),
     new THREE.MeshBasicMaterial({ color: PALETTE.gold }),
   );
-  holoRing1.position.y = 4.8;
+  holoRing1.position.y = 6.2;
   vaultGroup.add(holoRing1);
 
   const holoRing2 = new THREE.Mesh(
     new THREE.TorusGeometry(2.25, 0.05, 6, 24),
     new THREE.MeshBasicMaterial({ color: PALETTE.neonCyan }),
   );
-  holoRing2.position.y = 4.8;
+  holoRing2.position.y = 6.2;
   vaultGroup.add(holoRing2);
 
   for (let i = 0; i < 4; i++) {
@@ -1020,10 +1023,309 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     }
   }
 
-  const vaultSign = createNeonSignBoard('COFRE CENTRAL', PALETTE.gold, 4.2, 1.15, 'RODADA DE COFRE');
+  const vaultSign = createNeonSignBoard('COFRE CENTRAL', PALETTE.gold, 4.0, 1.0, 'RODADA DE COFRE');
   disposables.push(vaultSign.texture);
-  vaultSign.mesh.position.set(0, 4.0, 0);
+  vaultSign.mesh.position.set(0, 3.6, 0);
   vaultGroup.add(vaultSign.mesh);
+
+  // 5b. 4-Sided Live Jumbotron (Telão 3D ao Vivo) hanging above Central Vault
+  const jumboCanvas = document.createElement('canvas');
+  jumboCanvas.width = 512;
+  jumboCanvas.height = 256;
+  const jumboCtx = jumboCanvas.getContext('2d')!;
+  const jumboTex = new THREE.CanvasTexture(jumboCanvas);
+  jumboTex.colorSpace = THREE.SRGBColorSpace;
+  disposables.push(jumboTex);
+
+  const jumboGroup = new THREE.Group();
+  jumboGroup.position.set(0, 5.2, 0);
+  root.add(jumboGroup);
+
+  const jumboCore = new THREE.Mesh(
+    new THREE.BoxGeometry(4.45, 1.65, 4.45),
+    new THREE.MeshStandardMaterial({ color: '#140B24', roughness: 0.4 }),
+  );
+  jumboGroup.add(jumboCore);
+
+  const jumboFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(4.62, 1.78, 4.62),
+    new THREE.MeshBasicMaterial({ color: PALETTE.gold, wireframe: true }),
+  );
+  jumboGroup.add(jumboFrame);
+
+  const jumboScreenMat = new THREE.MeshBasicMaterial({ map: jumboTex });
+  for (let side = 0; side < 4; side++) {
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 1.48), jumboScreenMat);
+    const ang = (side * Math.PI) / 2;
+    face.position.set(Math.sin(ang) * 2.24, 0, Math.cos(ang) * 2.24);
+    face.rotation.y = ang;
+    jumboGroup.add(face);
+  }
+
+  let lastJumboDrawAt = -999;
+  const drawJumbotron = (room: RoomState | null) => {
+    jumboCtx.fillStyle = '#120726';
+    jumboCtx.fillRect(0, 0, 512, 256);
+
+    jumboCtx.strokeStyle = PALETTE.neonCyan;
+    jumboCtx.lineWidth = 6;
+    jumboCtx.strokeRect(6, 6, 500, 244);
+
+    jumboCtx.fillStyle = '#FF2E88';
+    jumboCtx.fillRect(10, 10, 492, 42);
+    jumboCtx.fillStyle = '#FFF8E7';
+    jumboCtx.font = 'bold 24px "Bungee", Impact, sans-serif';
+    jumboCtx.textAlign = 'left';
+    jumboCtx.fillText('SOLTA A CARTA! • AO VIVO', 22, 39);
+
+    const secs = Math.max(0, Math.floor(room?.timeRemainingSeconds ?? 0));
+    const min = Math.floor(secs / 60);
+    const sec = secs % 60;
+    jumboCtx.textAlign = 'right';
+    jumboCtx.fillStyle = '#FFD13B';
+    jumboCtx.fillText(
+      room ? `ATO ${room.act} • ${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : 'SALA ABERTA',
+      490,
+      39,
+    );
+
+    const players = room ? Object.values(room.players) : [];
+    const leader = [...players].sort((a, b) => b.netWorth - a.netWorth)[0];
+    const caloteiro = players.find((p) => p.isCaloteiro);
+
+    jumboCtx.textAlign = 'left';
+    jumboCtx.font = 'bold 26px "Plus Jakarta Sans", sans-serif';
+    jumboCtx.fillStyle = '#FFD13B';
+    jumboCtx.fillText(
+      leader ? `👑 LÍDER: ${leader.name.slice(0, 16)} (${leader.netWorth} 🪙)` : '👑 LÍDER: Aguardando apostas...',
+      22,
+      98,
+    );
+
+    jumboCtx.fillStyle = caloteiro ? '#FF3B30' : '#00F0FF';
+    jumboCtx.font = 'bold 22px "Plus Jakarta Sans", sans-serif';
+    jumboCtx.fillText(
+      caloteiro
+        ? `🚨 CALOTEIRO DO MOMENTO: ${caloteiro.name}`
+        : `🏦 COFRE CENTRAL: ${(room?.vaultChips ?? 0).toLocaleString('pt-BR')} 🪙`,
+      22,
+      144,
+    );
+
+    jumboCtx.fillStyle = '#22C55E';
+    jumboCtx.font = 'bold 20px "Plus Jakarta Sans", sans-serif';
+    const trackTitle = room?.jukebox?.current?.title;
+    jumboCtx.fillText(
+      trackTitle
+        ? `🎵 DJ JUKEBOX: ${trackTitle.slice(0, 34)}`
+        : '🎵 JUKEBOX [J]: Aperte J para colocar música!',
+      22,
+      194,
+    );
+
+    jumboCtx.fillStyle = 'rgba(255,248,231,0.65)';
+    jumboCtx.font = 'bold 16px "Plus Jakarta Sans", sans-serif';
+    jumboCtx.fillText('Aproxime de um amigo + [E] para X1 ou Brindar Água de Bandido!', 22, 232);
+    jumboTex.needsUpdate = true;
+  };
+  drawJumbotron(null);
+
+  // 5c. 3D Disco Dance Floor & Mirror Ball in front of Bar da Resenha (x=0, z=16.2)
+  const danceFloorGroup = new THREE.Group();
+  danceFloorGroup.position.set(0, 0, 16.2);
+  root.add(danceFloorGroup);
+
+  const discoFrame = new THREE.Mesh(
+    new THREE.BoxGeometry(4.1, 0.03, 2.35),
+    new THREE.MeshStandardMaterial({ color: '#140B24', roughness: 0.4 }),
+  );
+  discoFrame.position.y = 0.015;
+  danceFloorGroup.add(discoFrame);
+
+  const discoTiles: Array<{ mesh: THREE.Mesh; phase: number }> = [];
+  const discoPalette = [PALETTE.neonMagenta, PALETTE.neonCyan, PALETTE.gold, '#A855F7', PALETTE.winGreen];
+  for (let row = 0; row < 2; row++) {
+    for (let col = 0; col < 4; col++) {
+      const tileMat = new THREE.MeshStandardMaterial({
+        color: discoPalette[(row + col) % discoPalette.length],
+        emissive: discoPalette[(row + col) % discoPalette.length],
+        emissiveIntensity: 0.65,
+        roughness: 0.2,
+      });
+      const tile = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.035, 1.02), tileMat);
+      tile.position.set(-1.44 + col * 0.96, 0.02, -0.54 + row * 1.08);
+      danceFloorGroup.add(tile);
+      discoTiles.push({ mesh: tile, phase: row * 1.7 + col * 0.9 });
+    }
+  }
+
+  const discoSign = createNeonSignBoard('PISTA DA JUKEBOX', PALETTE.neonMagenta, 3.4, 0.72, 'APERTE DANÇAR NO RITMO');
+  disposables.push(discoSign.texture);
+  discoSign.mesh.position.set(0, 3.85, 1.25);
+  danceFloorGroup.add(discoSign.mesh);
+
+  const discoBallGroup = new THREE.Group();
+  discoBallGroup.position.set(0, 5.55, 0);
+  danceFloorGroup.add(discoBallGroup);
+
+  const ballCord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.2, 6), brassMat);
+  ballCord.position.y = 1.1;
+  discoBallGroup.add(ballCord);
+
+  const mirrorBall = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.45, 1),
+    new THREE.MeshStandardMaterial({
+      color: '#F8FAFC',
+      metalness: 0.95,
+      roughness: 0.08,
+      emissive: PALETTE.neonCyan,
+      emissiveIntensity: 0.25,
+    }),
+  );
+  discoBallGroup.add(mirrorBall);
+
+  const discoConesGroup = new THREE.Group();
+  discoBallGroup.add(discoConesGroup);
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 2;
+    const cone = new THREE.Mesh(
+      new THREE.ConeGeometry(1.15, 4.4, 12, 1, true),
+      new THREE.MeshBasicMaterial({
+        color: discoPalette[i]!,
+        transparent: true,
+        opacity: 0.12,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      }),
+    );
+    cone.position.set(Math.cos(a) * 0.65, -2.2, Math.sin(a) * 0.65);
+    cone.rotation.z = Math.cos(a) * 0.22;
+    cone.rotation.x = Math.sin(a) * 0.22;
+    discoConesGroup.add(cone);
+  }
+
+  // 5d. Cinematic 3D End-of-Match Podium Stage (at z=9.8, shown when room.phase === 'finished')
+  const podiumStage = new THREE.Group();
+  podiumStage.position.set(0, 0, 9.8);
+  podiumStage.visible = false;
+  root.add(podiumStage);
+
+  const stageFloor = new THREE.Mesh(
+    new THREE.BoxGeometry(8.6, 0.14, 3.6),
+    new THREE.MeshStandardMaterial({ color: '#271147', roughness: 0.45 }),
+  );
+  stageFloor.position.y = 0.07;
+  podiumStage.add(stageFloor);
+
+  const podiumConfigs = [
+    { x: 0, h: 1.05, w: 1.4, color: PALETTE.gold, label: '1º' },
+    { x: -1.75, h: 0.72, w: 1.25, color: '#E2E8F0', label: '2º' },
+    { x: 1.75, h: 0.46, w: 1.25, color: '#D97706', label: '3º' },
+  ];
+  for (const pc of podiumConfigs) {
+    const block = new THREE.Mesh(
+      new THREE.BoxGeometry(pc.w, pc.h, 1.25),
+      new THREE.MeshStandardMaterial({ color: '#3B185F', roughness: 0.35 }),
+    );
+    block.position.set(pc.x, pc.h / 2 + 0.14, 0);
+    podiumStage.add(block);
+    const trim = new THREE.Mesh(
+      new THREE.BoxGeometry(pc.w + 0.06, 0.08, 1.3),
+      new THREE.MeshBasicMaterial({ color: pc.color }),
+    );
+    trim.position.set(pc.x, pc.h + 0.14, 0);
+    podiumStage.add(trim);
+  }
+
+  // Banquinho do Falido at x = 3.35
+  const stoolSeat = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.36, 0.36, 0.08, 12),
+    new THREE.MeshStandardMaterial({ color: '#92400E', roughness: 0.6 }),
+  );
+  stoolSeat.position.set(3.35, 0.48, 0.15);
+  podiumStage.add(stoolSeat);
+  const stoolLeg = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.14, 0.34, 8),
+    new THREE.MeshStandardMaterial({ color: '#78350F', roughness: 0.7 }),
+  );
+  stoolLeg.position.set(3.35, 0.29, 0.15);
+  podiumStage.add(stoolLeg);
+
+  const falidoSign = createNeonSignBoard('BANQUINHO DO FALIDO', PALETTE.alertRed, 1.85, 0.52, 'LANTERNA 🤡');
+  disposables.push(falidoSign.texture);
+  falidoSign.mesh.position.set(3.35, 2.35, -0.45);
+  podiumStage.add(falidoSign.mesh);
+
+  const podiumTitleSign = createNeonSignBoard('PÓDIO DA NOITE', PALETTE.gold, 4.4, 0.95, 'CAMPEÕES DO BOTECO');
+  disposables.push(podiumTitleSign.texture);
+  podiumTitleSign.mesh.position.set(0, 3.65, -1.1);
+  podiumStage.add(podiumTitleSign.mesh);
+
+  // Giant Spinning Trophy behind #1
+  const trophyGroup = new THREE.Group();
+  trophyGroup.position.set(0, 2.75, -0.95);
+  podiumStage.add(trophyGroup);
+  const trophyCup = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.35, 0.14, 0.55, 14),
+    new THREE.MeshStandardMaterial({ color: PALETTE.gold, metalness: 0.9, roughness: 0.15, emissive: '#B45309', emissiveIntensity: 0.35 }),
+  );
+  trophyGroup.add(trophyCup);
+
+  const podiumAvatarSlot = new THREE.Group();
+  podiumStage.add(podiumAvatarSlot);
+  let podiumRigKey = '';
+  let podiumRigs: Array<{ rig: AvatarRig; isLoser: boolean }> = [];
+
+  const clearPodiumRigs = () => {
+    for (const item of podiumRigs) {
+      podiumAvatarSlot.remove(item.rig.root);
+      item.rig.dispose();
+    }
+    podiumRigs = [];
+    podiumRigKey = '';
+  };
+
+  const syncPodiumRigs = (room: RoomState | null) => {
+    const podium = room?.phase === 'finished' ? room.podium : null;
+    if (!podium || podium.length === 0) {
+      podiumStage.visible = false;
+      if (podiumRigs.length > 0) clearPodiumRigs();
+      return;
+    }
+
+    podiumStage.visible = true;
+    const key = podium.map((p) => `${p.playerId}:${JSON.stringify(p.avatar)}`).join('|');
+    if (key === podiumRigKey) return;
+
+    clearPodiumRigs();
+    podiumRigKey = key;
+
+    const top3Coords = [
+      { x: 0, y: 1.19, z: 0 },
+      { x: -1.75, y: 0.86, z: 0 },
+      { x: 1.75, y: 0.6, z: 0 },
+    ];
+    for (let i = 0; i < Math.min(3, podium.length); i++) {
+      const entry = podium[i]!;
+      const rig = buildAvatar(entry.avatar, {
+        hasBrokeHat: entry.finalBankroll < 100 && entry.rank > 1,
+      });
+      const pos = top3Coords[i]!;
+      rig.root.position.set(pos.x, pos.y, pos.z);
+      podiumAvatarSlot.add(rig.root);
+      podiumRigs.push({ rig, isLoser: false });
+    }
+
+    if (podium.length >= 2) {
+      const last = podium[podium.length - 1]!;
+      if (last.rank > 3 || podium.length >= 2) {
+        const rig = buildAvatar(last.avatar, { hasBrokeHat: true });
+        rig.root.position.set(3.35, 0.52, 0.15);
+        podiumAvatarSlot.add(rig.root);
+        podiumRigs.push({ rig, isLoser: true });
+      }
+    }
+  };
 
   // Expressive Dono da Casa Mascot on Stage
   const donoGroup = new THREE.Group();
@@ -2261,6 +2563,33 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
       fn(dt, elapsed, room);
     }
 
+    // Animate 3D Disco Floor + Mirror Ball
+    const musicPlaying = Boolean(room?.jukebox?.current);
+    discoBallGroup.rotation.y += dt * (musicPlaying ? 1.8 : 0.65);
+    const pulseSpeed = musicPlaying ? 5.2 : 1.8;
+    discoTiles.forEach((t, idx) => {
+      const cIdx = Math.floor(elapsed * (musicPlaying ? 2.8 : 0.9) + idx) % discoPalette.length;
+      const mat = t.mesh.material as THREE.MeshStandardMaterial;
+      mat.color.set(discoPalette[cIdx]!);
+      mat.emissive.set(discoPalette[cIdx]!);
+      mat.emissiveIntensity = 0.4 + Math.abs(Math.sin(elapsed * pulseSpeed + t.phase)) * (musicPlaying ? 0.85 : 0.35);
+    });
+
+    // Update 4-Sided Live Jumbotron every ~0.85s
+    if (elapsed - lastJumboDrawAt >= 0.85) {
+      lastJumboDrawAt = elapsed;
+      drawJumbotron(room);
+    }
+
+    // Sync & animate 3D End-of-Match Podium
+    syncPodiumRigs(room);
+    if (podiumStage.visible) {
+      trophyGroup.rotation.y += dt * 1.4;
+      for (const item of podiumRigs) {
+        item.rig.updateAnimation(dt, elapsed, item.isLoser ? 'lose' : 'win', false, item.isLoser ? 'quebrei' : 'vai-que-e-tua');
+      }
+    }
+
     const hotTable: MvpTableId | null = room?.hotTable ?? null;
     if (hotTable && TABLE_POSITIONS[hotTable]) {
       const target = TABLE_POSITIONS[hotTable];
@@ -2274,8 +2603,15 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     }
   };
 
+  const setGraphicsQuality = (q: GraphicsQuality) => {
+    motes.visible = q !== 'low';
+    discoConesGroup.visible = q !== 'low';
+    dirLight.castShadow = q !== 'low';
+  };
+
   const dispose = () => {
     isHallDisposed = true;
+    clearPodiumRigs();
     for (const d of disposables) {
       d.dispose();
     }
@@ -2303,6 +2639,7 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
     jukeboxWorldPos,
     colliders,
     stationCount,
+    setGraphicsQuality,
     update,
     triggerRocketCrash,
     dispose,

@@ -996,6 +996,8 @@ const EMOTE_EXPRESSIONS: Record<string, [EyeStyleId, MouthStyleId]> = {
   'ta-bom-eu-sei': ['wink', 'tongue'],
   'ai-meu-deus': ['wide', 'shout'],
   'fala-dono': ['star', 'grin'],
+  'brinde-bandido': ['star', 'grin'],
+  'danca-boteco': ['wink', 'grin'],
 };
 
 function buildHair(hairId: string | undefined, baseColor: string): THREE.Group | null {
@@ -2335,6 +2337,34 @@ export function buildAvatar(
   const rightArm = makeArm(1);
   bodyGroup.add(leftArm, rightArm);
 
+  // Copo americano com dois dedos de Água de Bandido (visível durante 'brinde-bandido')
+  const toastCup = new THREE.Group();
+  toastCup.position.set(0, -0.39, 0.09);
+  toastCup.visible = false;
+  const cupGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.048, 0.036, 0.14, 10, 1, true),
+    new THREE.MeshStandardMaterial({
+      color: '#E0F2FE',
+      transparent: true,
+      opacity: 0.72,
+      roughness: 0.12,
+      side: THREE.DoubleSide,
+    }),
+  );
+  toastCup.add(cupGlass);
+  const cupLiquid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.038, 0.032, 0.06, 10),
+    new THREE.MeshStandardMaterial({
+      color: '#F59E0B',
+      emissive: '#D97706',
+      emissiveIntensity: 0.55,
+      roughness: 0.2,
+    }),
+  );
+  cupLiquid.position.y = -0.035;
+  toastCup.add(cupLiquid);
+  rightArm.add(toastCup);
+
   // Thicker Legs & Chunky Two-Tone Sneakers
   const sneakerBodyMat = new THREE.MeshStandardMaterial({ color: config.color, roughness: 0.35 });
   const sneakerSoleMat = new THREE.MeshStandardMaterial({ color: PALETTE.cream, roughness: 0.38 });
@@ -2592,6 +2622,27 @@ export function buildAvatar(
           headRotX = -0.15;
           break;
         }
+        case 'brinde-bandido': {
+          targetBodyY = Math.abs(Math.sin(elapsed * 5)) * 0.08;
+          rightArmX = -1.7 + Math.sin(elapsed * 7) * 0.16;
+          rightArmZ = -0.25;
+          leftArmZ = 0.35;
+          headRotZ = -0.1;
+          break;
+        }
+        case 'danca-boteco': {
+          targetBodyY = Math.abs(Math.sin(elapsed * 7.5)) * 0.14;
+          targetBodyRotZ = Math.sin(elapsed * 3.75) * 0.15;
+          targetBodyRotY = Math.sin(elapsed * 1.8) * 0.35;
+          leftArmZ = 1.65 + Math.sin(elapsed * 7.5) * 0.95;
+          rightArmZ = -1.65 + Math.sin(elapsed * 7.5) * 0.95;
+          leftArmX = Math.cos(elapsed * 7.5) * 0.45;
+          rightArmX = -Math.cos(elapsed * 7.5) * 0.45;
+          leftLegX = Math.sin(elapsed * 7.5) * 0.28;
+          rightLegX = -Math.sin(elapsed * 7.5) * 0.28;
+          headRotZ = -Math.sin(elapsed * 3.75) * 0.18;
+          break;
+        }
         default: {
           targetBodyY = Math.sin(elapsed * 7) * 0.08;
           leftArmZ = 1.4;
@@ -2660,6 +2711,7 @@ export function buildAvatar(
     if (caloteGroup) {
       caloteGroup.rotation.y = Math.sin(elapsed * 1.8) * 0.12;
     }
+    toastCup.visible = emoteId === 'brinde-bandido';
     if (backRig) {
       if (backRig.leftWing && backRig.rightWing) {
         const flap = Math.sin(elapsed * (isMoving ? 10 : 3.5)) * 0.32;
@@ -2811,6 +2863,24 @@ export function buildFirstPersonHands(config: AvatarConfig): FirstPersonHandsRig
   chalkCube.visible = false;
   rightHand.add(chalkCube);
 
+  // First-person copo americano com Água de Bandido
+  const fpCup = new THREE.Group();
+  fpCup.position.set(-0.04, 0.13, -0.2);
+  fpCup.visible = false;
+  fpCup.add(
+    new THREE.Mesh(
+      new THREE.CylinderGeometry(0.045, 0.035, 0.13, 10, 1, true),
+      new THREE.MeshStandardMaterial({ color: '#E0F2FE', transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+    ),
+  );
+  const fpLiquid = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.036, 0.03, 0.055, 10),
+    new THREE.MeshStandardMaterial({ color: '#F59E0B', emissive: '#D97706', emissiveIntensity: 0.55 }),
+  );
+  fpLiquid.position.y = -0.032;
+  fpCup.add(fpLiquid);
+  rightHand.add(fpCup);
+
   let chalkUntil = 0;
 
   const triggerChalk = () => {
@@ -2821,6 +2891,7 @@ export function buildFirstPersonHands(config: AvatarConfig): FirstPersonHandsRig
     const blend = Math.min(1, dt * 14);
     const isChalking = performance.now() < chalkUntil;
     chalkCube.visible = isChalking;
+    fpCup.visible = !isChalking && emoteId === 'brinde-bandido';
 
     let ly = -0.26;
     let ry = -0.26;
@@ -2836,6 +2907,18 @@ export function buildFirstPersonHands(config: AvatarConfig): FirstPersonHandsRig
       rz = -0.4 + Math.cos(elapsed * 26) * 0.04;
       lrx = 0.25;
       rrx = 0.45;
+    } else if (emoteId === 'brinde-bandido') {
+      ry = -0.08 + Math.sin(elapsed * 8) * 0.03;
+      rz = -0.58;
+      rrx = 0.48;
+      ly = -0.24;
+    } else if (emoteId === 'danca-boteco') {
+      ly = -0.14 + Math.sin(elapsed * 7.5) * 0.1;
+      ry = -0.14 - Math.sin(elapsed * 7.5) * 0.1;
+      lz = -0.48 + Math.cos(elapsed * 7.5) * 0.08;
+      rz = -0.48 - Math.cos(elapsed * 7.5) * 0.08;
+      lrx = 0.4;
+      rrx = 0.4;
     } else if (emoteId) {
       if (emoteId === 'vai-que-e-tua' || emoteId === 'ai-meu-deus') {
         ly = -0.12 + Math.abs(Math.sin(elapsed * 10)) * 0.08;

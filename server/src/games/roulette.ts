@@ -24,6 +24,7 @@ import {
   updatePlayerTitle,
 } from '../helpers.js';
 import type { ServerContext, ServerRoom } from '../types.js';
+import { progressContract } from '../contracts.js';
 
 const RED_NUMBERS = new Set([
   1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36,
@@ -267,6 +268,7 @@ function settleRouletteSpin(ctx: ServerContext, room: ServerRoom, now: number): 
           if (summary.hasAllIn) {
             player.stats.allInWins += 1;
             player.stats.allInStreak += 1;
+            progressContract(ctx, room, playerId, 'allin_winner', 1);
             if (room.state.activeRuleCard?.id === 'allin-bounty') {
               applyChipDelta(room, playerId, 200, 'allin_bounty');
               pushFeed(

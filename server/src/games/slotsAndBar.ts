@@ -1,4 +1,4 @@
-﻿import {
+import {
   clonePoolBalls,
   computeNpcPoolShot,
   createInitialPoolRack,
@@ -15,6 +15,7 @@ import {
   checkEquityRecovery,
   contributeLossToVault,
   markBetRound,
+  resolveActiveDuelOnWin,
 } from '../economy.js';
 import { makeId, pickRandom, pushFeed, speakDono, updatePlayerTitle } from '../helpers.js';
 import type { ServerContext, ServerRoom } from '../types.js';
@@ -430,6 +431,7 @@ function finishSinucaDuel(
     applyWinGarnish(ctx, room, winner.id, netProfit);
     checkEquityRecovery(ctx, room, winner.id);
     updatePlayerTitle(room, winner);
+    resolveActiveDuelOnWin(ctx, room, winner.id, 'sinuca-boteco');
   }
   if (loser) {
     loser.stats.totalLost += duel.bet;

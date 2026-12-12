@@ -13,6 +13,7 @@ import {
   type RoomState,
 } from '@cassino/shared';
 import type { ServerContext, ServerRoom } from './types.js';
+import { progressContract } from './contracts.js';
 
 export function makeId(prefix = 'id'): string {
   return `${prefix}_${crypto.randomBytes(5).toString('hex')}`;
@@ -244,6 +245,7 @@ export function seatPlayerAtTable(
   if (!player.stats.tablesVisited.includes(tableId)) {
     player.stats.tablesVisited.push(tableId);
   }
+  progressContract(ctx, room, player.id, 'visit_5_games', 0, player.stats.tablesVisited.length);
 
   ctx.io.to(room.state.code).emit('player:moved', {
     playerId: player.id,

@@ -2464,6 +2464,124 @@ body.table-focus .world-container {
   text-shadow: 1px 1px 0 var(--ink-dark);
 }
 
+/* ==========================================================================
+   MEGA UPDATE: LOOKS SALVOS, CONTRATO SECRETO, PISTA DE DANÇA, DUELOS E PÓDIO 3D
+   ========================================================================== */
+
+.saved-looks-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  background: rgba(11, 5, 22, 0.55);
+  border: 2px solid rgba(255, 209, 59, 0.28);
+  margin-bottom: 8px;
+}
+
+.look-btn {
+  font-size: 0.76rem;
+  padding: 4px 10px;
+}
+
+.look-save-btn {
+  font-size: 0.76rem;
+  padding: 4px 7px;
+  margin-right: 4px;
+}
+
+.contract-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  background: rgba(17, 10, 34, 0.9);
+  border: 2px solid rgba(255, 209, 59, 0.72);
+  color: var(--cream);
+  font-size: 0.78rem;
+  font-weight: 800;
+  box-shadow: var(--shadow-hard);
+  max-width: 460px;
+  pointer-events: auto;
+}
+
+.contract-pill.completed {
+  border-color: var(--neon-cyan);
+  background: linear-gradient(135deg, rgba(16, 46, 56, 0.92), rgba(20, 12, 42, 0.92));
+  color: #b7fff7;
+}
+
+.race-commentary-bar {
+  padding: 7px 12px;
+  border-radius: var(--radius-sm);
+  border: 2px solid var(--gold);
+  background: linear-gradient(90deg, rgba(255, 209, 59, 0.16), rgba(255, 46, 136, 0.16));
+  color: var(--gold);
+  font-weight: 800;
+  font-size: 0.82rem;
+  letter-spacing: 0.02em;
+  text-shadow: 1px 1px 0 var(--ink-dark);
+}
+
+.dance-prompt-btn {
+  border-color: var(--neon-magenta) !important;
+  background: linear-gradient(135deg, rgba(255, 46, 136, 0.86), rgba(114, 9, 183, 0.88)) !important;
+  color: #fff !important;
+  animation: donoBob 1.6s ease-in-out infinite;
+}
+
+.player-mini-row.clickable {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 3px 6px;
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.player-mini-row.clickable:hover {
+  background: rgba(34, 240, 226, 0.16);
+  transform: translateX(2px);
+}
+
+.duel-invite-toast {
+  position: fixed;
+  top: 86px;
+  right: 18px;
+  z-index: 64;
+  width: min(350px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  pointer-events: auto;
+}
+
+.podium-dock {
+  background: transparent !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+  justify-content: flex-end;
+  align-items: flex-end;
+  padding: 18px;
+}
+
+.podium-dock.hidden {
+  display: none !important;
+}
+
+.podium-dock .modal-card {
+  pointer-events: auto;
+  width: min(460px, calc(100vw - 28px));
+  max-height: 82vh;
+  overflow-y: auto;
+}
+
+.podium-dock.podium-minimized {
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
 @media (prefers-reduced-motion: reduce) {
   #app::after { opacity: 0.25; }
   .lobby-title,
@@ -2473,7 +2591,8 @@ body.table-focus .world-container {
   .meme-ticker,
   .meme-ticker.hot,
   .dono-meme-pop,
-  .eg-meme-emoji {
+  .eg-meme-emoji,
+  .dance-prompt-btn {
     animation: none !important;
   }
 }

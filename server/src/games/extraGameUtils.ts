@@ -15,7 +15,9 @@ import {
   contributeLossToVault,
   markBetRound,
   notifySnitchBetIfCaloteiro,
+  resolveActiveDuelOnWin,
 } from '../economy.js';
+import { progressContract } from '../contracts.js';
 import {
   broadcastRoomState,
   emitAllIn,
@@ -213,6 +215,7 @@ export function settleExtraGame(
     if (opts.isAllIn) {
       player.stats.allInWins += 1;
       player.stats.allInStreak += 1;
+      progressContract(ctx, room, player.id, 'allin_winner', 1);
       if (room.state.activeRuleCard?.id === 'allin-bounty') {
         applyChipDelta(room, player.id, 200, 'allin_bounty');
         pushFeed(
@@ -283,6 +286,11 @@ export function settleExtraGame(
     `${player.name} em ${gameId}: ${opts.headline}`,
     { actorId: player.id, actorName: player.name, amount: payout || opts.bet },
   );
+
+  if (won) {
+    resolveActiveDuelOnWin(ctx, room, player.id, gameId);
+  }
+  progressContract(ctx, room, player.id, 'visit_5_games', 0, player.stats.tablesVisited.length);
 
   emitExtraState(ctx, room, gameId, state);
   checkBankruptcy(ctx, room, player.id);

@@ -29,6 +29,7 @@ import {
   updatePlayerTitle,
 } from './helpers.js';
 import type { ServerContext, ServerRoom } from './types.js';
+import { progressContract } from './contracts.js';
 
 export type LedgerReason =
   | 'bet_stake'
@@ -43,7 +44,8 @@ export type LedgerReason =
   | 'rebirth'
   | 'turtle_tax'
   | 'garnish_transfer'
-  | 'equity_settlement';
+  | 'equity_settlement'
+  | 'duel_sidebet';
 
 /**
  * Single authoritative ledger function for ALL chip mutations on a player.
@@ -479,6 +481,8 @@ export function respondRescue(
   room.state.loans.push(contract);
   room.state.activeRescue = null;
 
+  progressContract(ctx, room, creditor.id, 'be_creditor', 1);
+
   ctx.io.to(room.state.code).emit('rescue:closed', {
     debtorId: debtor.id,
     outcome: 'rescued',
@@ -788,4 +792,33 @@ export function recordRoundParticipation(room: ServerRoom, bettorIds: Set<string
       player.stats.roundsWithoutBet += 1;
     }
   }
+}
+
+export function resolveActiveDuelOnWin(
+  ctx: ServerContext,
+  room: ServerRoom,
+  winnerId: string,
+  gameId: string,
+): void {
+  const duel = room.state.activeDuel;
+  if (!duel || duel.gameId !== gameId) return;
+  if (duel.challengerId !== winnerId && duel.opponentId !== winnerId) return;
+
+  const loserId = duel.challengerId === winnerId ? duel.opponentId : duel.challengerId;
+  const winner = room.state.players[winnerId];
+  const loser = room.state.players[loserId];
+
+  room.state.activeDuel = null;
+  if (!winner || !loser) return;
+
+  const paid = transferChips(room, loserId, winnerId, duel.bet, 'duel_sidebet');
+  progressContract(ctx, room, winnerId, 'win_duel', 1);
+  pushFeed(
+    ctx,
+    room,
+    'win',
+    `⚔️ X1 RESOLVIDO! ${winner.name} derrotou ${loser.name} em ${gameId} e faturou +${paid} 🪙!`,
+    { actorId: winnerId, actorName: winner.name, amount: paid },
+  );
+  speakDono(ctx, room, 'win', `X1 ENCERRADO! ${winner.name} AMASSOU ${loser.name} NO DESAFIO!`);
 }

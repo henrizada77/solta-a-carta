@@ -11,9 +11,17 @@ import {
   type GameTableId,
   type PlayerState,
   type RoomState,
+  type SecretContractState,
 } from '@cassino/shared';
 import { sfx } from '../audio/sfx';
 import { socketClient } from '../net/socketClient';
+import {
+  cycleGraphicsQuality,
+  GRAPHICS_LABELS,
+  loadGraphicsQuality,
+  onGraphicsQualityChange,
+  type GraphicsQuality,
+} from '../scene/graphics';
 import { MemeTicker, type MemeMood } from './memes';
 
 export interface HudCallbacks {
@@ -24,6 +32,8 @@ export interface HudCallbacks {
   onOpenMirror: () => void;
   onOpenJukebox: () => void;
   onInteractNpc: (npcId: string) => void;
+  onInteractPlayer: (playerId: string) => void;
+  onDance: () => void;
   onToggleCamera: () => void;
   onSendEmote: (emoteId: string) => void;
 }
@@ -56,7 +66,11 @@ export class HudOverlay {
   private nearbyMirror = false;
   private nearbyJukebox = false;
   private nearbyNpcId: string | null = null;
+  private nearbyPlayerId: string | null = null;
+  private nearDanceFloor = false;
   private cameraMode: 'first-person' | 'third-person' = 'first-person';
+  private graphicsQuality: GraphicsQuality = loadGraphicsQuality();
+  private unsubGraphics: (() => void) | null = null;
   private lastRoom: RoomState | null = null;
   private localPlayerId: string | null = null;
   private lastEmoteSentAt = 0;
@@ -76,6 +90,7 @@ export class HudOverlay {
   private elMirrorBtn!: HTMLButtonElement;
   private elJukeboxBtn!: HTMLButtonElement;
   private elCameraBtn!: HTMLButtonElement;
+  private elGraphicsBtn!: HTMLButtonElement;
   private elMuteBtn!: HTMLButtonElement;
   private elStartBtn!: HTMLButtonElement;
   private elLobbyWaitBadge!: HTMLElement;
@@ -89,6 +104,9 @@ export class HudOverlay {
   private elMirrorPrompt!: HTMLButtonElement;
   private elJukeboxPrompt!: HTMLButtonElement;
   private elNpcPrompt!: HTMLButtonElement;
+  private elPlayerPrompt!: HTMLButtonElement;
+  private elDancePrompt!: HTMLButtonElement;
+  private elContractPill!: HTMLElement;
   private elLeaveBtn!: HTMLButtonElement;
 
   private elCrosshairWrap!: HTMLElement;
@@ -147,6 +165,32 @@ export class HudOverlay {
   public setNearbyNpc(npcId: string | null): void {
     this.nearbyNpcId = npcId;
     this.refreshInteractPrompts();
+  }
+
+  public setNearbyPlayer(playerId: string | null): void {
+    this.nearbyPlayerId = playerId;
+    this.refreshInteractPrompts();
+  }
+
+  public setNearDanceFloor(near: boolean): void {
+    this.nearDanceFloor = near;
+    this.refreshInteractPrompts();
+  }
+
+  public setSecretContract(contract: SecretContractState | null): void {
+    if (!this.elContractPill) return;
+    if (!contract) {
+      this.elContractPill.classList.add('hidden');
+      this.elContractPill.innerHTML = '';
+      return;
+    }
+    this.elContractPill.classList.remove('hidden');
+    this.elContractPill.classList.toggle('completed', contract.completed);
+    this.elContractPill.title = contract.description;
+    this.elContractPill.innerHTML = `
+      <span>🕵️ ${contract.emoji} <strong>${contract.title}</strong></span>
+      <span class="mono-num">${contract.completed ? `✅ +${contract.rewardChips} 🪙` : `${contract.progress}/${contract.target}`}</span>
+    `;
   }
 
   public setCameraMode(mode: 'first-person' | 'third-person'): void {
@@ -297,6 +341,14 @@ export class HudOverlay {
     sorted.forEach((p) => {
       const row = document.createElement('div');
       row.className = 'player-mini-row';
+      if (p.id !== localId) {
+        row.style.cursor = 'pointer';
+        row.title = `Clique para Interagir / Desafiar pro X1 / Brindar com ${p.name}`;
+        row.addEventListener('click', () => {
+          sfx.playClick();
+          this.callbacks.onInteractPlayer(p.id);
+        });
+      }
 
       const left = document.createElement('div');
       left.style.display = 'flex';
@@ -356,19 +408,34 @@ export class HudOverlay {
       this.elMirrorPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
+      this.elDancePrompt.classList.add('hidden');
       this.elLeaveBtn.classList.remove('hidden');
       this.elLeaveBtn.textContent = `Levantar (${TABLE_POSITIONS[seated]?.label ?? seated})`;
       return;
     }
 
     this.elLeaveBtn.classList.add('hidden');
+    this.elDancePrompt.classList.toggle('hidden', !this.nearDanceFloor);
 
-    if (this.nearbyNpcId) {
+    if (this.nearbyPlayerId && this.lastRoom?.players[this.nearbyPlayerId]) {
+      const friend = this.lastRoom.players[this.nearbyPlayerId]!;
+      this.elSitPrompt.classList.add('hidden');
+      this.elMirrorPrompt.classList.add('hidden');
+      this.elJukeboxPrompt.classList.add('hidden');
+      this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.remove('hidden');
+      this.elPlayerPrompt.textContent = `E • Interagir com ${friend.name}`;
+      this.elReticle.className = 'fp-reticle npc';
+      this.elCrosshairLabel.className = 'fp-crosshair-label npc';
+      this.elCrosshairLabel.textContent = `[E] X1 ou Brindar com ${friend.name}`;
+    } else if (this.nearbyNpcId) {
       const npc = NPC_CATALOG.find((n) => n.id === this.nearbyNpcId);
       const npcName = npc?.name ?? this.nearbyNpcId;
       this.elSitPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.remove('hidden');
       this.elNpcPrompt.textContent = `E • Resenhar com ${npcName}`;
       this.elReticle.className = 'fp-reticle npc';
@@ -377,6 +444,7 @@ export class HudOverlay {
     } else if (this.nearbyMirror) {
       this.elSitPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.remove('hidden');
       this.elReticle.className = 'fp-reticle mirror';
@@ -385,6 +453,7 @@ export class HudOverlay {
     } else if (this.nearbyJukebox) {
       this.elSitPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
       this.elMirrorPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.remove('hidden');
       this.elReticle.className = 'fp-reticle mirror';
@@ -395,6 +464,7 @@ export class HudOverlay {
       this.elMirrorPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
       this.elSitPrompt.classList.remove('hidden');
       this.elSitPrompt.textContent = `E • Jogar ${label}`;
       this.elReticle.className = 'fp-reticle active';
@@ -405,6 +475,7 @@ export class HudOverlay {
       this.elMirrorPrompt.classList.add('hidden');
       this.elJukeboxPrompt.classList.add('hidden');
       this.elNpcPrompt.classList.add('hidden');
+      this.elPlayerPrompt.classList.add('hidden');
       this.elReticle.className = 'fp-reticle';
       this.elCrosshairLabel.className = 'fp-crosshair-label hidden';
     }
@@ -447,6 +518,9 @@ export class HudOverlay {
           <button type="button" class="btn btn-ghost btn-sm" data-action="toggle-camera" title="Alternar 1ª / 3ª Pessoa (V)">
             👁️ 1ª Pessoa
           </button>
+          <button type="button" class="btn btn-ghost btn-sm" data-action="cycle-graphics" title="Qualidade Gráfica (Baixo / Médio / Alto)">
+            ⚙️ ${GRAPHICS_LABELS[this.graphicsQuality]}
+          </button>
           <button type="button" class="btn btn-cyan btn-sm mono-num" data-action="copy-code" title="Copiar link de convite">
             📋 Sala: -----
           </button>
@@ -469,6 +543,7 @@ export class HudOverlay {
         </div>
 
         <div class="hud-right-stack">
+          <div class="contract-pill hidden" data-role="contract-pill"></div>
           <div class="players-mini-list" data-role="players-list"></div>
           <div class="allin-side-banner hidden" data-role="allin-side"></div>
         </div>
@@ -496,6 +571,8 @@ export class HudOverlay {
             <button type="button" class="interact-prompt mirror-prompt hidden" data-action="interact-mirror">E • Abrir Camarim</button>
             <button type="button" class="interact-prompt mirror-prompt hidden" data-action="interact-jukebox">E • Jukebox do Bar</button>
             <button type="button" class="interact-prompt hidden" style="background:var(--gold); color:var(--ink-dark);" data-action="interact-npc"></button>
+            <button type="button" class="interact-prompt hidden" style="background:var(--neon-cyan); color:var(--ink-dark);" data-action="interact-player"></button>
+            <button type="button" class="interact-prompt dance-prompt-btn hidden" data-action="dance-floor">🕺 Dançar no Ritmo</button>
             <button type="button" class="btn btn-red btn-sm hidden" data-action="leave-table"></button>
           </div>
 
@@ -537,6 +614,13 @@ export class HudOverlay {
     this.elMirrorBtn = this.root.querySelector('[data-action="open-mirror"]') as HTMLButtonElement;
     this.elJukeboxBtn = this.root.querySelector('[data-action="open-jukebox"]') as HTMLButtonElement;
     this.elCameraBtn = this.root.querySelector('[data-action="toggle-camera"]') as HTMLButtonElement;
+    this.elGraphicsBtn = this.root.querySelector('[data-action="cycle-graphics"]') as HTMLButtonElement;
+    this.unsubGraphics = onGraphicsQualityChange((q) => {
+      this.graphicsQuality = q;
+      if (this.elGraphicsBtn) {
+        this.elGraphicsBtn.textContent = `⚙️ ${GRAPHICS_LABELS[q]}`;
+      }
+    });
     this.elMuteBtn = this.root.querySelector('[data-action="toggle-mute"]') as HTMLButtonElement;
     this.elStartBtn = this.root.querySelector('[data-action="host-start"]') as HTMLButtonElement;
     this.elLobbyWaitBadge = this.root.querySelector('[data-role="lobby-wait"]') as HTMLElement;
@@ -550,6 +634,9 @@ export class HudOverlay {
     this.elMirrorPrompt = this.root.querySelector('[data-action="interact-mirror"]') as HTMLButtonElement;
     this.elJukeboxPrompt = this.root.querySelector('[data-action="interact-jukebox"]') as HTMLButtonElement;
     this.elNpcPrompt = this.root.querySelector('[data-action="interact-npc"]') as HTMLButtonElement;
+    this.elPlayerPrompt = this.root.querySelector('[data-action="interact-player"]') as HTMLButtonElement;
+    this.elDancePrompt = this.root.querySelector('[data-action="dance-floor"]') as HTMLButtonElement;
+    this.elContractPill = this.root.querySelector('[data-role="contract-pill"]') as HTMLElement;
     this.elLeaveBtn = this.root.querySelector('[data-action="leave-table"]') as HTMLButtonElement;
 
     this.elCrosshairWrap = this.root.querySelector('[data-role="fp-crosshair"]') as HTMLElement;
@@ -627,6 +714,25 @@ export class HudOverlay {
         sfx.playClick();
         this.callbacks.onInteractNpc(this.nearbyNpcId);
       }
+    });
+
+    this.elPlayerPrompt.addEventListener('click', () => {
+      if (this.nearbyPlayerId) {
+        sfx.playClick();
+        this.callbacks.onInteractPlayer(this.nearbyPlayerId);
+      }
+    });
+
+    this.elDancePrompt.addEventListener('click', () => {
+      sfx.playEmotePop('vai-que-e-tua');
+      socketClient.sendEmote('danca-boteco');
+      this.callbacks.onDance();
+    });
+
+    this.elGraphicsBtn.addEventListener('click', () => {
+      sfx.playClick();
+      const next = cycleGraphicsQuality(this.graphicsQuality);
+      this.showToast(`Gráficos: ${GRAPHICS_LABELS[next]}`, 'info');
     });
 
     this.elCameraBtn.addEventListener('click', () => {
@@ -742,6 +848,8 @@ export class HudOverlay {
   }
 
   public dispose(): void {
+    this.unsubGraphics?.();
+    this.unsubGraphics = null;
     if (this.cooldownTimer) window.clearInterval(this.cooldownTimer);
     if (this.donoClearTimer) window.clearTimeout(this.donoClearTimer);
     if (this.allInTimer) window.clearTimeout(this.allInTimer);

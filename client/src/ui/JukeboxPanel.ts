@@ -42,6 +42,7 @@ declare global {
 export interface JukeboxCallbacks {
   onToast: (message: string, kind?: 'error' | 'info') => void;
   onAutoplayBlockedChange?: (blocked: boolean) => void;
+  onDance?: () => void;
 }
 
 const BOTECO_PRESETS: ReadonlyArray<{ title: string; urlOrId: string }> = [
@@ -207,6 +208,7 @@ export class JukeboxPanel {
             <input type="range" class="eg-slider" min="0" max="100" value="${this.volume}" data-jb-vol />
             <span class="mono-num" data-jb-vol-val style="min-width:40px;font-size:0.78rem;">${this.volume}%</span>
           </div>
+          <button type="button" class="btn btn-primary btn-sm" data-jb-dance>🕺 Dançar no Ritmo</button>
           <button type="button" class="btn btn-cyan btn-sm" data-jb-video></button>
         </div>
 
@@ -226,6 +228,12 @@ export class JukeboxPanel {
 
     this.backdrop.querySelector('[data-jb-close]')?.addEventListener('click', () => {
       sfx.playClick();
+      this.closeModal();
+    });
+    this.backdrop.querySelector('[data-jb-dance]')?.addEventListener('click', () => {
+      sfx.playEmotePop('vai-que-e-tua');
+      socketClient.sendEmote('danca-boteco');
+      this.callbacks.onDance?.();
       this.closeModal();
     });
     this.backdrop.addEventListener('click', (ev) => {

@@ -554,6 +554,61 @@ export interface PodiumEntry {
   finalBankroll: number;
   earnedStars: number;
   title: PlayerTitle;
+  contractBonus?: {
+    title: string;
+    emoji: string;
+    completed: boolean;
+    rewardChips: number;
+  };
+}
+
+export type DuelGameId = 'sinuca-boteco' | 'truco-relampago' | 'dado-mentiroso' | 'dardo-no-dono';
+
+export interface DuelChallenge {
+  id: string;
+  fromId: string;
+  fromName: string;
+  toId: string;
+  toName: string;
+  gameId: DuelGameId;
+  bet: number;
+  expiresAt: number;
+}
+
+export interface ActiveDuel {
+  id: string;
+  gameId: DuelGameId;
+  bet: number;
+  challengerId: string;
+  challengerName: string;
+  opponentId: string;
+  opponentName: string;
+  startedAt: number;
+}
+
+export type SecretContractId =
+  | 'be_creditor'
+  | 'win_duel'
+  | 'rocket_4x'
+  | 'blackjack_21'
+  | 'toast_twice'
+  | 'dance_floor'
+  | 'visit_5_games'
+  | 'allin_winner';
+
+export interface SecretContractDef {
+  id: SecretContractId;
+  title: string;
+  description: string;
+  emoji: string;
+  rewardChips: number;
+  rewardStars: number;
+  target: number;
+}
+
+export interface SecretContractState extends SecretContractDef {
+  progress: number;
+  completed: boolean;
 }
 
 export interface RoomConfig {
@@ -612,6 +667,8 @@ export interface RoomState {
   };
   extraGames: Record<string, ExtraGameState>;
   jukebox: JukeboxState;
+  pendingDuels: DuelChallenge[];
+  activeDuel: ActiveDuel | null;
   feed: FeedEntry[];
   podium: PodiumEntry[] | null;
   trophies: TrophyAward[] | null;
@@ -719,6 +776,19 @@ export interface ClientToServerEvents {
   ) => void;
   'jukebox:skip': (cb?: (res: AckResponse) => void) => void;
   'jukebox:ended': (payload: { trackId: string }) => void;
+
+  'social:toast_drink': (
+    payload: { targetPlayerId: string },
+    cb?: (res: AckResponse) => void,
+  ) => void;
+  'duel:challenge': (
+    payload: { targetPlayerId: string; gameId: DuelGameId; bet: number },
+    cb?: (res: AckResponse) => void,
+  ) => void;
+  'duel:respond': (
+    payload: { challengeId: string; accept: boolean },
+    cb?: (res: AckResponse) => void,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
@@ -762,6 +832,14 @@ export interface ServerToClientEvents {
   'rule:vote_open': (state: RuleCardVoteState) => void;
   'feed:entry': (entry: FeedEntry) => void;
   'jukebox:update': (state: JukeboxState) => void;
+  'social:toast_play': (payload: {
+    fromId: string;
+    fromName: string;
+    toId: string;
+    toName: string;
+  }) => void;
+  'duel:started': (payload: { duel: ActiveDuel }) => void;
+  'contract:update': (contract: SecretContractState | null) => void;
   'match:finished': (payload: { podium: PodiumEntry[]; trophies: TrophyAward[] }) => void;
   'error:toast': (payload: { message: string }) => void;
 }
