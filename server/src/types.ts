@@ -3,7 +3,6 @@ import type {
   ClientToServerEvents,
   PlayingCard,
   RoomState,
-  RouletteBetType,
   ServerToClientEvents,
 } from '@cassino/shared';
 
@@ -27,7 +26,7 @@ export interface ServerRoom {
   internal: {
     blackjackDeck: PlayingCard[];
     blackjackDealerHiddenRevealed: boolean;
-    rouletteBlindChoices: Map<number, RouletteBetType>; // bet index -> resolved blind side
+    rouletteBlindChoices: Map<number, 'dozen1' | 'dozen2' | 'dozen3'>; // bet index -> resolved blind dozen
     rocketCrashPoint: number | null;
     rocketCrashedAt: number | null;
     rocketLossesSettled: boolean;

@@ -836,7 +836,7 @@ export const RULE_CARDS: readonly Omit<RuleCard, 'remainingRounds' | 'proposedBy
   {
     id: 'roulette-odd-only',
     title: 'Roleta Só Ímpar',
-    description: 'Na Roleta, apostas em Ímpar pagam 2.5x e Par fica bloqueado!',
+    description: 'Na Roleta, apostas em Par ficam bloqueadas — só Ímpar, Cores e Números valem!',
     durationRounds: 2,
   },
   {

@@ -17,14 +17,14 @@ interface ChaosSector {
 }
 
 const CHAOS_SECTORS: readonly ChaosSector[] = [
-  { id: 'mult4x', label: '4x Caos', multiplier: 4, weight: 8 },
-  { id: 'confisca', label: 'Dono Confisca', multiplier: 0, weight: 22 },
-  { id: '2x', label: 'Dobrou 2x', multiplier: 2, weight: 16 },
-  { id: 'imposto', label: 'Imposto do Líder (0.5x)', multiplier: 0.5, weight: 16 },
+  { id: 'mult4x', label: '4x Caos', multiplier: 4, weight: 10 },
+  { id: 'confisca', label: 'Dono Confisca', multiplier: 0, weight: 56 },
+  { id: '2x', label: 'Dobrou 2x', multiplier: 2, weight: 28 },
+  { id: 'imposto', label: 'Imposto do Líder (0.5x)', multiplier: 0.5, weight: 36 },
   { id: 'mult8x', label: '8x Insano', multiplier: 8, weight: 3 },
   { id: 'dobra_nada', label: 'Dobra ou Nada 3x', multiplier: 3, weight: 10 },
-  { id: 'salvo', label: 'Salvo 1.5x', multiplier: 1.5, weight: 15 },
-  { id: 'nada', label: 'Nada (0x)', multiplier: 0, weight: 10 },
+  { id: 'salvo', label: 'Salvo 1.2x', multiplier: 1.2, weight: 16 },
+  { id: 'nada', label: 'Nada (0x)', multiplier: 0, weight: 41 },
 ];
 
 const ZODIAC_SIGNS = [
@@ -43,14 +43,14 @@ const ZODIAC_SIGNS = [
 ] as const;
 
 const SHAME_WEDGES: readonly { label: string; multiplier: number }[] = [
-  { label: '0.5x Troco', multiplier: 0.5 },
-  { label: '1.2x Cafezinho', multiplier: 1.2 },
-  { label: '1.5x Cervejinha', multiplier: 1.5 },
-  { label: '2x Resenha', multiplier: 2.0 },
-  { label: '2.5x Moral', multiplier: 2.5 },
-  { label: '3x Luxo', multiplier: 3.0 },
   { label: '0x Vergonha', multiplier: 0 },
-  { label: '1.8x Milagre', multiplier: 1.8 },
+  { label: '0.4x Troco', multiplier: 0.4 },
+  { label: '1.5x Cervejinha', multiplier: 1.5 },
+  { label: '0x Mico', multiplier: 0 },
+  { label: '2.2x Resenha', multiplier: 2.2 },
+  { label: '0.5x Cafezinho', multiplier: 0.5 },
+  { label: '3x Luxo', multiplier: 3.0 },
+  { label: '0x Calote', multiplier: 0 },
 ];
 
 function weightedChaosPick(bannedSector: string): { index: number; sector: ChaosSector; triggeredReroll: boolean } {
@@ -119,8 +119,8 @@ function handleChaosRoulette(
   const state = getOrCreateExtraState(room, 'chaos-roulette');
   const { index, sector, triggeredReroll } = weightedChaosPick(banSector);
 
-  // Banning a sector costs 10% protection fee from effective payout basis
-  const effectiveStake = banSector !== 'none' ? Math.round(stake.bet * 0.9) : stake.bet;
+  // Banning a sector costs 22% protection fee from effective payout basis
+  const effectiveStake = banSector !== 'none' ? Math.round(stake.bet * 0.78) : stake.bet;
   const payout = Math.round(effectiveStake * sector.multiplier);
   const headline =
     payout >= stake.bet
@@ -188,11 +188,11 @@ function handleZodiacBoteco(
   const won = winningSign === pickedSign;
   const payout = won ? Math.round(stake.bet * appliedMult) : 0;
 
-  // Recompute underdog dynamic multipliers for the next round (range 5x..14x)
+  // Recompute underdog dynamic multipliers for the next round (range 7x..11x)
   const maxCount = Math.max(1, ...Object.values(counts));
   for (const sign of ZODIAC_SIGNS) {
     const ratio = (counts[sign] ?? 0) / maxCount;
-    multipliers[sign] = Math.round(14 - ratio * 8);
+    multipliers[sign] = Math.round(11 - ratio * 4);
   }
 
   const headline = won
@@ -318,7 +318,7 @@ function handleShameWheel(
 
   if (action === 'double_pin') {
     delete state.activePlayers[playerId];
-    const lucky = Math.random() < 0.48;
+    const lucky = Math.random() < 0.46;
     const finalMult = lucky ? active.multiplier * 2 : 0;
     const payout = lucky ? active.prize * 2 : 0;
     return settleExtraGame(ctx, room, player, 'shame-wheel', state, {

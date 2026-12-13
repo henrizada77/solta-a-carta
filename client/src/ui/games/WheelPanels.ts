@@ -104,15 +104,15 @@ const DEFAULT_CHAOS_SLICES: readonly WheelSlice[] = [
   { id: 'imposto', label: 'Imposto Líder', short: 'IMPOSTO', color: '#9333EA' },
   { id: 'mult8x', label: '8x Insano', short: '8x!!', color: '#FFD13B', textColor: '#0B0516' },
   { id: 'dobra_nada', label: 'Dobra ou Nada 3x', short: '3x!', color: '#FF2E88' },
-  { id: 'salvo', label: 'Salvo 1.5x', short: '1.5x', color: '#22C55E', textColor: '#0B0516' },
+  { id: 'salvo', label: 'Salvo 1.2x', short: '1.2x', color: '#22C55E', textColor: '#0B0516' },
   { id: 'nada', label: 'Nada (0x)', short: '0x', color: '#64748B' },
 ];
 
 const BAN_OPTIONS: readonly { id: 'none' | 'confisca' | 'imposto' | 'nada'; label: string }[] = [
   { id: 'none', label: 'Sem Ban (0%)' },
-  { id: 'confisca', label: 'Banir Confisca' },
-  { id: 'imposto', label: 'Banir Imposto' },
-  { id: 'nada', label: 'Banir Nada' },
+  { id: 'confisca', label: 'Banir Confisca (-22%)' },
+  { id: 'imposto', label: 'Banir Imposto (-22%)' },
+  { id: 'nada', label: 'Banir Nada (-22%)' },
 ];
 
 const CHAOS_COLORS = ['#FF3B30', '#16A34A', '#9333EA', '#00F0FF', '#FF2E88', '#22C55E', '#FFD13B', '#0284C7'];
@@ -467,14 +467,14 @@ export class ZodiacBotecoPanel extends BaseGamePanel {
    3. RODA DA VERGONHA (shame-wheel)
    ============================================================================ */
 const SHAME_SLICES: readonly WheelSlice[] = [
-  { id: '0.5x', label: '0.5x Troco', short: '0.5x', color: '#64748B' },
-  { id: '1.2x', label: '1.2x Cafezinho', short: '1.2x', color: '#0284C7' },
-  { id: '1.5x', label: '1.5x Cervejinha', short: '1.5x', color: '#16A34A' },
-  { id: '2x', label: '2x Resenha', short: '2x', color: '#00F0FF', textColor: '#0B0516' },
-  { id: '2.5x', label: '2.5x Moral', short: '2.5x', color: '#9333EA' },
-  { id: '3x', label: '3x Luxo', short: '3x!', color: '#FFD13B', textColor: '#0B0516' },
   { id: 'vergonha', label: '0x Vergonha', short: '🤡 0x', color: '#FF3B30' },
-  { id: '1.8x', label: '1.8x Milagre', short: '1.8x', color: '#FF2E88' },
+  { id: '0.4x', label: '0.4x Troco', short: '0.4x', color: '#64748B' },
+  { id: '1.5x', label: '1.5x Cervejinha', short: '1.5x', color: '#16A34A' },
+  { id: 'mico', label: '0x Mico', short: '🤡 0x', color: '#DC2626' },
+  { id: '2.2x', label: '2.2x Resenha', short: '2.2x', color: '#00F0FF', textColor: '#0B0516' },
+  { id: '0.5x', label: '0.5x Cafezinho', short: '0.5x', color: '#0284C7' },
+  { id: '3x', label: '3x Luxo', short: '3x!', color: '#FFD13B', textColor: '#0B0516' },
+  { id: 'calote', label: '0x Calote', short: '💀 0x', color: '#9333EA' },
 ];
 
 export class ShameWheelPanel extends BaseGamePanel {

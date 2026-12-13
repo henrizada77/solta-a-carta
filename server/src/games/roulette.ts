@@ -127,10 +127,7 @@ export function placeRouletteBet(
   r.bets.push(bet);
 
   if (type === 'blind') {
-    const blindPool: RouletteBetType[] =
-      room.state.activeRuleCard?.id === 'roulette-odd-only'
-        ? ['red', 'black', 'odd']
-        : ['red', 'black', 'odd', 'even'];
+    const blindPool = ['dozen1', 'dozen2', 'dozen3'] as const;
     room.internal.rouletteBlindChoices.set(betIndex, pickRandom(blindPool));
   }
 
@@ -158,26 +155,25 @@ function resolveBetWin(
   winNumber: number,
   winColor: RouletteColor,
 ): number {
-  let effectiveType = bet.type;
-  let multiplier = 0;
-
   if (bet.type === 'blind') {
-    effectiveType = room.internal.rouletteBlindChoices.get(betIndex) ?? 'red';
-    multiplier = 2.5;
+    if (winNumber === 0) return 0;
+    const dozen = room.internal.rouletteBlindChoices.get(betIndex) ?? 'dozen1';
+    const hitDozen =
+      (dozen === 'dozen1' && winNumber >= 1 && winNumber <= 12) ||
+      (dozen === 'dozen2' && winNumber >= 13 && winNumber <= 24) ||
+      (dozen === 'dozen3' && winNumber >= 25 && winNumber <= 36);
+    return hitDozen ? Math.round(bet.amount * 2.9) : 0;
   }
 
-  switch (effectiveType) {
+  switch (bet.type) {
     case 'red':
-      return winNumber !== 0 && winColor === 'red' ? Math.round(bet.amount * (multiplier || 2)) : 0;
+      return winNumber !== 0 && winColor === 'red' ? bet.amount * 2 : 0;
     case 'black':
-      return winNumber !== 0 && winColor === 'black' ? Math.round(bet.amount * (multiplier || 2)) : 0;
+      return winNumber !== 0 && winColor === 'black' ? bet.amount * 2 : 0;
     case 'even':
-      return winNumber !== 0 && winNumber % 2 === 0 ? Math.round(bet.amount * (multiplier || 2)) : 0;
-    case 'odd': {
-      const oddMult =
-        multiplier || (room.state.activeRuleCard?.id === 'roulette-odd-only' ? 2.5 : 2);
-      return winNumber !== 0 && winNumber % 2 === 1 ? Math.round(bet.amount * oddMult) : 0;
-    }
+      return winNumber !== 0 && winNumber % 2 === 0 ? bet.amount * 2 : 0;
+    case 'odd':
+      return winNumber !== 0 && winNumber % 2 === 1 ? bet.amount * 2 : 0;
     case 'green':
       return winNumber === 0 ? bet.amount * 36 : 0;
     case 'number':

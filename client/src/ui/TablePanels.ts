@@ -414,7 +414,7 @@ export class TablePanels {
       ${this.renderHeaderHtml('roulette', phaseLabel, r.phaseEndsAt)}
       ${resultBanner}
       ${myPayoutBanner}
-      ${oddOnlyRule ? `<div class="badge badge-magenta">📜 Carta: Só Ímpar vale (2.5x) — Par bloqueado!</div>` : ''}
+      ${oddOnlyRule ? `<div class="badge badge-magenta">📜 Carta: Roleta Só Ímpar — Par bloqueado!</div>` : ''}
       ${!isPlayingMatch ? `<div class="badge badge-gold">Aguardando partida iniciar para apostar</div>` : ''}
       ${this.buildChipSelectorHtml(chips)}
 
@@ -426,16 +426,16 @@ export class TablePanels {
           ⚫ Preto (2x)
         </button>
         <button type="button" class="btn btn-cyan" data-rbet="odd" ${!isBetting || chips <= 0 ? 'disabled' : ''}>
-          Ímpar (${oddOnlyRule ? '2.5x' : '2x'})
+          Ímpar (2x)
         </button>
         <button type="button" class="btn btn-cyan" data-rbet="even" ${!isBetting || chips <= 0 || oddOnlyRule ? 'disabled' : ''}>
           Par (2x)
         </button>
         <button type="button" class="btn btn-green" data-rbet="green" ${!isBetting || chips <= 0 ? 'disabled' : ''}>
-          🟢 Zero (14x)
+          🟢 Zero (36x)
         </button>
         <button type="button" class="btn btn-primary" data-rbet="blind" ${!isBetting || chips <= 0 ? 'disabled' : ''}>
-          🕶️ No Escuro (2.5x)
+          🕶️ No Escuro (Dúzia • 2.9x)
         </button>
       </div>
 
@@ -443,7 +443,7 @@ export class TablePanels {
         <label style="font-size:0.78rem; font-weight:800; white-space:nowrap;">Número (0–36):</label>
         <input type="number" class="input mono-num" min="0" max="36" value="${this.selectedRouletteNumber}" data-role="r-num" style="width:82px; padding:6px 8px;" />
         <button type="button" class="btn btn-gold btn-sm" style="flex:1;" data-rbet="number" ${!isBetting || chips <= 0 ? 'disabled' : ''}>
-          Apostar no #${this.selectedRouletteNumber} (35x)
+          Apostar no #${this.selectedRouletteNumber} (36x)
         </button>
       </div>
 
@@ -465,7 +465,7 @@ export class TablePanels {
     numInput?.addEventListener('input', () => {
       const v = Math.max(0, Math.min(36, Math.floor(Number(numInput.value) || 0)));
       this.selectedRouletteNumber = v;
-      if (numBtn) numBtn.textContent = `Apostar no #${v} (35x)`;
+      if (numBtn) numBtn.textContent = `Apostar no #${v} (36x)`;
     });
 
     this.mvpContainer.querySelectorAll<HTMLButtonElement>('[data-rbet]').forEach((btn) => {
