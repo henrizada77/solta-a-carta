@@ -817,7 +817,7 @@ export const TABLE_POSITIONS: Record<MapZoneId, MapZoneDef> = {
   // 5. Ala dos Slots, Bar & Habilidade (S around 0, 15.8) — twin stations side-by-side along X
   'tigrao-sortudo': buildTwinZone('tigrao-sortudo', 'Tigrão Sortudo', 'TIGRÃO', 'slots-bar', -15.5, 15.8, Math.PI * 0.9, 0, 1.75, 4.2, 1.65),
   'bichao-3000': buildTwinZone('bichao-3000', 'Bichão 3000 (Slot do Bicho)', 'BICHÃO', 'slots-bar', -5.5, 15.8, Math.PI, 0, 1.75, 4.2, 1.65),
-  'sinuca-boteco': buildTwinZone('sinuca-boteco', 'Sinuca de Boteco (8-Ball Relâmpago)', 'SINUCA', 'slots-bar', 5.5, 15.8, Math.PI, 0, 1.95, 4.4, 2.05),
+  'sinuca-boteco': buildTwinZone('sinuca-boteco', 'Sinuca de Boteco (8-Ball Pool)', 'SINUCA', 'slots-bar', 5.5, 15.8, Math.PI, 0, 1.95, 4.4, 2.05),
   'dardo-no-dono': buildTwinZone('dardo-no-dono', 'Dardo no Dono', 'DARDO', 'slots-bar', 16.0, 15.8, -Math.PI * 0.9, 0, 1.8, 4.2, 1.75),
 };
 

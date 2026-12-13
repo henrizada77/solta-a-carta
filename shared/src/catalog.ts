@@ -191,13 +191,13 @@ export const GAME_CATALOG: readonly GameCatalogItem[] = [
   },
   {
     id: 'sinuca-boteco',
-    name: 'Sinuca de Boteco (8-Ball Relâmpago)',
+    name: 'Sinuca de Boteco (8-Ball Pool)',
     ala: 'slots-bar',
     status: 'post-mvp',
     playable: true,
     volatility: 'Média (Habilidade + PvP)',
     description:
-      '3 bolas por jogador + Bola 8 no Bar: mira, força, efeito, "Chamar Caçapa" e arena de Acerto de Contas.',
+      'Mesa completa de 15 bolas (Lisas 1-7 x Listradas 9-15 + Bola 8): saída, mesa aberta, bola na mão após falta e X1!',
   },
   {
     id: 'dardo-no-dono',

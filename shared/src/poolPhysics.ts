@@ -1,8 +1,13 @@
 export const POOL_TABLE_W = 680;
 export const POOL_TABLE_H = 360;
 export const POOL_RAIL = 32;
-export const POOL_BALL_R = 11;
-export const POOL_POCKET_R = 22;
+export const POOL_BALL_R = 10.5;
+export const POOL_POCKET_R = 20;
+export const POOL_KITCHEN_MAX_X = 185;
+export const POOL_FOOT_SPOT_X = 468;
+export const POOL_FOOT_SPOT_Y = POOL_TABLE_H / 2;
+
+export type PoolBallInHandMode = 'none' | 'kitchen' | 'anywhere';
 
 export interface PoolPocketDef {
   id: number;
@@ -54,129 +59,210 @@ export interface PoolAimPreview {
   cueDeflectY: number;
 }
 
+const BALL_COLORS: Record<number, string> = {
+  0: '#FFF8E7',
+  1: '#FACC15',
+  2: '#2563EB',
+  3: '#EF4444',
+  4: '#7C3AED',
+  5: '#F97316',
+  6: '#16A34A',
+  7: '#991B1B',
+  8: '#111827',
+  9: '#FACC15',
+  10: '#2563EB',
+  11: '#EF4444',
+  12: '#7C3AED',
+  13: '#F97316',
+  14: '#16A34A',
+  15: '#991B1B',
+};
+
+const RACK_ROWS: readonly (readonly number[])[] = [
+  [1],
+  [9, 2],
+  [10, 8, 3],
+  [4, 11, 5, 12],
+  [6, 13, 7, 14, 15],
+];
+
+export function computePoolShotSpeed(rawPower: number): number {
+  const power = Math.min(1, Math.max(0.08, Number.isFinite(rawPower) ? rawPower : 0.6));
+  return 4.5 + power * 21.5;
+}
+
 export function clonePoolBalls(balls: readonly PoolBallState[]): PoolBallState[] {
   return balls.map((b) => ({ ...b }));
 }
 
 export function createInitialPoolRack(): PoolBallState[] {
-  const cx = 472;
-  const cy = POOL_TABLE_H / 2;
-  const dx = POOL_BALL_R * 1.82;
-  const dy = POOL_BALL_R * 2.15;
-
-  return [
+  const balls: PoolBallState[] = [
     {
       id: 0,
-      x: 175,
-      y: cy,
+      x: 172,
+      y: POOL_FOOT_SPOT_Y,
       vx: 0,
       vy: 0,
-      color: '#FFF8E7',
+      color: BALL_COLORS[0]!,
       stripe: false,
       pocketed: false,
       group: 'cue',
     },
-    // Row 1 (lead ball)
-    {
-      id: 1,
-      x: cx - dx,
-      y: cy,
-      vx: 0,
-      vy: 0,
-      color: '#FFD13B',
-      stripe: false,
-      pocketed: false,
-      group: 'solid',
-    },
-    // Row 2
-    {
-      id: 9,
-      x: cx,
-      y: cy - dy * 0.52,
-      vx: 0,
-      vy: 0,
-      color: '#FF6B2B',
-      stripe: true,
-      pocketed: false,
-      group: 'stripe',
-    },
-    {
-      id: 2,
-      x: cx,
-      y: cy + dy * 0.52,
-      vx: 0,
-      vy: 0,
-      color: '#00F0FF',
-      stripe: false,
-      pocketed: false,
-      group: 'solid',
-    },
-    // Row 3 (8-ball dead center)
-    {
-      id: 10,
-      x: cx + dx,
-      y: cy - dy,
-      vx: 0,
-      vy: 0,
-      color: '#A855F7',
-      stripe: true,
-      pocketed: false,
-      group: 'stripe',
-    },
-    {
-      id: 8,
-      x: cx + dx,
-      y: cy,
-      vx: 0,
-      vy: 0,
-      color: '#18181B',
-      stripe: false,
-      pocketed: false,
-      group: 'eight',
-    },
-    {
-      id: 3,
-      x: cx + dx,
-      y: cy + dy,
-      vx: 0,
-      vy: 0,
-      color: '#FF2E88',
-      stripe: false,
-      pocketed: false,
-      group: 'solid',
-    },
-    // Back anchor stripe
-    {
-      id: 11,
-      x: cx + dx * 2,
-      y: cy,
-      vx: 0,
-      vy: 0,
-      color: '#22C55E',
-      stripe: true,
-      pocketed: false,
-      group: 'stripe',
-    },
   ];
+
+  const dx = POOL_BALL_R * Math.sqrt(3) * 1.03;
+  const dy = POOL_BALL_R * 2.06;
+
+  RACK_ROWS.forEach((row, rowIdx) => {
+    const x = POOL_FOOT_SPOT_X + rowIdx * dx;
+    const startY = POOL_FOOT_SPOT_Y - ((row.length - 1) * dy) / 2;
+    row.forEach((id, colIdx) => {
+      balls.push({
+        id,
+        x: Number(x.toFixed(2)),
+        y: Number((startY + colIdx * dy).toFixed(2)),
+        vx: 0,
+        vy: 0,
+        color: BALL_COLORS[id] ?? '#FFD13B',
+        stripe: id >= 9,
+        pocketed: false,
+        group: id === 8 ? 'eight' : id <= 7 ? 'solid' : 'stripe',
+      });
+    });
+  });
+
+  return balls;
 }
 
-export function findSafeCueSpot(balls: readonly PoolBallState[]): { x: number; y: number } {
-  const candidates: Array<[number, number]> = [
-    [175, POOL_TABLE_H / 2],
-    [140, POOL_TABLE_H / 2],
-    [175, POOL_TABLE_H / 2 - 44],
-    [175, POOL_TABLE_H / 2 + 44],
-    [135, POOL_TABLE_H / 2 - 56],
-    [135, POOL_TABLE_H / 2 + 56],
-    [215, POOL_TABLE_H / 2],
-  ];
-  for (const [cx, cy] of candidates) {
-    const blocked = balls.some(
-      (b) => b.id !== 0 && !b.pocketed && Math.hypot(b.x - cx, b.y - cy) < POOL_BALL_R * 2.25,
-    );
-    if (!blocked) return { x: cx, y: cy };
+export function isValidCuePosition(
+  balls: readonly PoolBallState[],
+  x: number,
+  y: number,
+  kitchenOnly = false,
+): boolean {
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const minX = POOL_RAIL + POOL_BALL_R + 2;
+  const maxX = kitchenOnly ? POOL_KITCHEN_MAX_X : POOL_TABLE_W - POOL_RAIL - POOL_BALL_R - 2;
+  const minY = POOL_RAIL + POOL_BALL_R + 2;
+  const maxY = POOL_TABLE_H - POOL_RAIL - POOL_BALL_R - 2;
+
+  if (x < minX || x > maxX || y < minY || y > maxY) return false;
+
+  for (const p of POOL_POCKETS) {
+    if (Math.hypot(x - p.x, y - p.y) < POOL_POCKET_R + POOL_BALL_R * 0.6) {
+      return false;
+    }
   }
-  return { x: 110, y: POOL_TABLE_H / 2 };
+
+  for (const b of balls) {
+    if (b.id === 0 || b.pocketed) continue;
+    if (Math.hypot(x - b.x, y - b.y) < POOL_BALL_R * 2.08) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+export function findSafeCueSpot(
+  balls: readonly PoolBallState[],
+  kitchenOnly = false,
+): { x: number; y: number } {
+  const candidates: Array<[number, number]> = [
+    [172, POOL_FOOT_SPOT_Y],
+    [140, POOL_FOOT_SPOT_Y],
+    [172, POOL_FOOT_SPOT_Y - 46],
+    [172, POOL_FOOT_SPOT_Y + 46],
+    [130, POOL_FOOT_SPOT_Y - 60],
+    [130, POOL_FOOT_SPOT_Y + 60],
+    [100, POOL_FOOT_SPOT_Y],
+  ];
+  if (!kitchenOnly) {
+    candidates.push(
+      [260, POOL_FOOT_SPOT_Y],
+      [340, POOL_FOOT_SPOT_Y - 70],
+      [340, POOL_FOOT_SPOT_Y + 70],
+      [420, POOL_FOOT_SPOT_Y - 85],
+      [420, POOL_FOOT_SPOT_Y + 85],
+    );
+  }
+  for (const [cx, cy] of candidates) {
+    if (isValidCuePosition(balls, cx, cy, kitchenOnly)) {
+      return { x: cx, y: cy };
+    }
+  }
+  const minX = POOL_RAIL + POOL_BALL_R + 4;
+  const maxX = kitchenOnly ? POOL_KITCHEN_MAX_X : POOL_TABLE_W - POOL_RAIL - POOL_BALL_R - 4;
+  for (let gx = minX; gx <= maxX; gx += 18) {
+    for (let gy = POOL_RAIL + POOL_BALL_R + 6; gy <= POOL_TABLE_H - POOL_RAIL - POOL_BALL_R - 6; gy += 18) {
+      if (isValidCuePosition(balls, gx, gy, kitchenOnly)) {
+        return { x: gx, y: gy };
+      }
+    }
+  }
+  return { x: 110, y: POOL_FOOT_SPOT_Y };
+}
+
+export function clampCuePosition(
+  balls: readonly PoolBallState[],
+  rawX: number,
+  rawY: number,
+  kitchenOnly = false,
+): { x: number; y: number } {
+  const minX = POOL_RAIL + POOL_BALL_R + 2;
+  const maxX = kitchenOnly ? POOL_KITCHEN_MAX_X : POOL_TABLE_W - POOL_RAIL - POOL_BALL_R - 2;
+  const minY = POOL_RAIL + POOL_BALL_R + 2;
+  const maxY = POOL_TABLE_H - POOL_RAIL - POOL_BALL_R - 2;
+
+  const baseX = Math.min(maxX, Math.max(minX, Number.isFinite(rawX) ? rawX : 172));
+  const baseY = Math.min(maxY, Math.max(minY, Number.isFinite(rawY) ? rawY : POOL_FOOT_SPOT_Y));
+
+  if (isValidCuePosition(balls, baseX, baseY, kitchenOnly)) {
+    return { x: Number(baseX.toFixed(1)), y: Number(baseY.toFixed(1)) };
+  }
+
+  // Search spiral rings around requested position for nearest legal spot
+  for (let r = 8; r <= 72; r += 8) {
+    for (let k = 0; k < 12; k++) {
+      const ang = (k / 12) * Math.PI * 2;
+      const nx = Math.min(maxX, Math.max(minX, baseX + Math.cos(ang) * r));
+      const ny = Math.min(maxY, Math.max(minY, baseY + Math.sin(ang) * r));
+      if (isValidCuePosition(balls, nx, ny, kitchenOnly)) {
+        return { x: Number(nx.toFixed(1)), y: Number(ny.toFixed(1)) };
+      }
+    }
+  }
+
+  return findSafeCueSpot(balls, kitchenOnly);
+}
+
+export function respotEightBall(balls: PoolBallState[]): void {
+  const eight = balls.find((b) => b.id === 8);
+  if (!eight) return;
+  for (let offsetX = 0; offsetX <= 120; offsetX += POOL_BALL_R * 2.15) {
+    const cx = POOL_FOOT_SPOT_X + offsetX;
+    if (cx > POOL_TABLE_W - POOL_RAIL - POOL_BALL_R - 6) break;
+    const blocked = balls.some(
+      (b) =>
+        b.id !== 8 &&
+        !b.pocketed &&
+        Math.hypot(b.x - cx, b.y - POOL_FOOT_SPOT_Y) < POOL_BALL_R * 2.08,
+    );
+    if (!blocked) {
+      eight.x = Number(cx.toFixed(1));
+      eight.y = POOL_FOOT_SPOT_Y;
+      eight.vx = 0;
+      eight.vy = 0;
+      eight.pocketed = false;
+      return;
+    }
+  }
+  const safe = findSafeCueSpot(balls, false);
+  eight.x = safe.x;
+  eight.y = safe.y;
+  eight.vx = 0;
+  eight.vy = 0;
+  eight.pocketed = false;
 }
 
 export interface StepPoolTickResult {
@@ -192,7 +278,7 @@ export function stepPoolBalls(balls: PoolBallState[], friction = 0.985): StepPoo
   const maxX = POOL_TABLE_W - POOL_RAIL - POOL_BALL_R;
   const minY = POOL_RAIL + POOL_BALL_R;
   const maxY = POOL_TABLE_H - POOL_RAIL - POOL_BALL_R;
-  const substeps = 2;
+  const substeps = 3;
 
   const newlyPocketed: Array<{ ballId: number; pocketIndex: number }> = [];
   let ballClacks = 0;
@@ -304,7 +390,6 @@ export function simulatePoolShot(
   angle: number,
   rawPower: number,
 ): PoolSimResult {
-  const power = Math.min(1, Math.max(0.08, Number.isFinite(rawPower) ? rawPower : 0.6));
   const safeAngle = Number.isFinite(angle) ? angle : 0;
   const balls = clonePoolBalls(initialBalls);
   const cue = balls.find((b) => b.id === 0);
@@ -315,7 +400,7 @@ export function simulatePoolShot(
       cue.y = spot.y;
       cue.pocketed = false;
     }
-    const speed = 4.6 + power * 18.4;
+    const speed = computePoolShotSpeed(rawPower);
     cue.vx = Math.cos(safeAngle) * speed;
     cue.vy = Math.sin(safeAngle) * speed;
   }
@@ -326,7 +411,7 @@ export function simulatePoolShot(
   let hitCushion = false;
   let steps = 0;
 
-  for (let s = 0; s < 440; s++) {
+  for (let s = 0; s < 520; s++) {
     steps = s + 1;
     const tick = stepPoolBalls(balls);
     if (firstHitId === null && tick.firstHitId !== null) {
@@ -363,8 +448,8 @@ export function computeAimPreview(
   angle: number,
 ): PoolAimPreview {
   const cue = balls.find((b) => b.id === 0);
-  const cx = cue?.x ?? 175;
-  const cy = cue?.y ?? POOL_TABLE_H / 2;
+  const cx = cue?.x ?? 172;
+  const cy = cue?.y ?? POOL_FOOT_SPOT_Y;
   const dx = Math.cos(angle);
   const dy = Math.sin(angle);
 
@@ -392,7 +477,7 @@ export function computeAimPreview(
   const maxX = POOL_TABLE_W - POOL_RAIL - POOL_BALL_R;
   const minY = POOL_RAIL + POOL_BALL_R;
   const maxY = POOL_TABLE_H - POOL_RAIL - POOL_BALL_R;
-  let wallT = 600;
+  let wallT = 680;
   if (dx > 1e-5) wallT = Math.min(wallT, (maxX - cx) / dx);
   else if (dx < -1e-5) wallT = Math.min(wallT, (minX - cx) / dx);
   if (dy > 1e-5) wallT = Math.min(wallT, (maxY - cy) / dy);
@@ -439,15 +524,14 @@ export function computeAimPreview(
   };
 }
 
-export function computeNpcPoolShot(
+function selectNpcTargetBalls(
   balls: readonly PoolBallState[],
-  targetGroup: 'solid' | 'stripe' | 'eight',
-): { angle: number; power: number; calledPocket: number } {
-  const cue = balls.find((b) => b.id === 0 && !b.pocketed);
-  if (!cue) {
-    return { angle: 0, power: 0.62, calledPocket: 2 };
+  targetGroup: 'open' | 'solid' | 'stripe' | 'eight',
+): PoolBallState[] {
+  if (targetGroup === 'open') {
+    const open = balls.filter((b) => !b.pocketed && (b.group === 'solid' || b.group === 'stripe'));
+    if (open.length > 0) return open;
   }
-
   let targets = balls.filter((b) => !b.pocketed && b.group === targetGroup);
   if (targets.length === 0) {
     targets = balls.filter((b) => !b.pocketed && b.group === 'eight');
@@ -455,6 +539,62 @@ export function computeNpcPoolShot(
   if (targets.length === 0) {
     targets = balls.filter((b) => !b.pocketed && b.id !== 0);
   }
+  return targets;
+}
+
+export function findBestCuePlacementForNpc(
+  balls: readonly PoolBallState[],
+  targetGroup: 'open' | 'solid' | 'stripe' | 'eight',
+): { x: number; y: number } {
+  const targets = selectNpcTargetBalls(balls, targetGroup);
+  let bestScore = -Infinity;
+  let bestSpot: { x: number; y: number } | null = null;
+
+  for (const ball of targets) {
+    for (const pocket of POOL_POCKETS) {
+      const toPocketX = pocket.x - ball.x;
+      const toPocketY = pocket.y - ball.y;
+      const dist = Math.hypot(toPocketX, toPocketY) || 1;
+      const dirX = toPocketX / dist;
+      const dirY = toPocketY / dist;
+      const ghostX = ball.x - dirX * (POOL_BALL_R * 2);
+      const ghostY = ball.y - dirY * (POOL_BALL_R * 2);
+
+      for (const standoff of [56, 86, 120]) {
+        const cx = ghostX - dirX * standoff;
+        const cy = ghostY - dirY * standoff;
+        if (!isValidCuePosition(balls, cx, cy, false)) continue;
+        const probe = clonePoolBalls(balls);
+        const cue = probe.find((b) => b.id === 0);
+        if (cue) {
+          cue.x = cx;
+          cue.y = cy;
+          cue.pocketed = false;
+        }
+        const preview = computeAimPreview(probe, Math.atan2(dirY, dirX));
+        const clearLine = preview.hitBallId === ball.id ? 4 : -4;
+        const score = clearLine - dist / 240;
+        if (score > bestScore) {
+          bestScore = score;
+          bestSpot = { x: Number(cx.toFixed(1)), y: Number(cy.toFixed(1)) };
+        }
+      }
+    }
+  }
+
+  return bestSpot ?? findSafeCueSpot(balls, false);
+}
+
+export function computeNpcPoolShot(
+  balls: readonly PoolBallState[],
+  targetGroup: 'open' | 'solid' | 'stripe' | 'eight',
+): { angle: number; power: number; calledPocket: number } {
+  const cue = balls.find((b) => b.id === 0 && !b.pocketed);
+  if (!cue) {
+    return { angle: 0, power: 0.62, calledPocket: 2 };
+  }
+
+  const targets = selectNpcTargetBalls(balls, targetGroup);
 
   let bestScore = -Infinity;
   let bestAngle = 0;
@@ -480,7 +620,7 @@ export function computeNpcPoolShot(
 
       // Straighter cut angles score much higher
       const alignment = cueDirX * dirX + cueDirY * dirY;
-      if (alignment < 0.15) continue;
+      if (alignment < 0.12) continue;
 
       const shotAngle = Math.atan2(toGhostY, toGhostX);
       const preview = computeAimPreview(balls, shotAngle);
@@ -501,7 +641,7 @@ export function computeNpcPoolShot(
   }
 
   // Slight realistic boteco jitter so Zé plays well without being an unbreakable aimbot
-  const jitter = (Math.random() - 0.5) * 0.075;
+  const jitter = (Math.random() - 0.5) * 0.065;
   return {
     angle: Number((bestAngle + jitter).toFixed(3)),
     power: Number(bestPower.toFixed(2)),

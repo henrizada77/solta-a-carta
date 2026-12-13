@@ -2263,6 +2263,57 @@ body.table-focus .world-container {
   filter: drop-shadow(0 0 6px var(--neon-magenta));
 }
 
+.sinuca-ball-rack {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: nowrap;
+}
+
+.sinuca-mini-ball {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  font-weight: 900;
+  color: #0b0516;
+  background: radial-gradient(circle at 35% 30%, #ffffff 0%, #ffffff 28%, var(--ball-color, #ffd13b) 32%, var(--ball-color, #ffd13b) 100%);
+  border: 1.5px solid #0b0516;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.45);
+  user-select: none;
+  transition: opacity 0.2s ease, transform 0.2s ease, filter 0.2s ease;
+}
+
+.sinuca-mini-ball.stripe {
+  background: linear-gradient(
+    to bottom,
+    #fff8e7 0%,
+    #fff8e7 24%,
+    var(--ball-color, #ffd13b) 24%,
+    var(--ball-color, #ffd13b) 76%,
+    #fff8e7 76%,
+    #fff8e7 100%
+  );
+  text-shadow: 0 0 3px #fff8e7, 0 0 3px #fff8e7;
+}
+
+.sinuca-mini-ball.pocketed {
+  opacity: 0.22;
+  filter: grayscale(0.85);
+  transform: scale(0.82);
+}
+
+.sinuca-mini-ball.open-slot {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--cream-muted);
+  border: 1.5px dashed rgba(255, 248, 231, 0.35);
+  box-shadow: none;
+}
+
 .sinuca-vs-center {
   display: flex;
   flex-direction: column;
