@@ -1,4 +1,10 @@
-import { type CardRank, type CardSuit, type GameTableId, type PlayingCard } from '@cassino/shared';
+import {
+  evaluatePokerHand,
+  type CardRank,
+  type CardSuit,
+  type GameTableId,
+  type PlayingCard,
+} from '@cassino/shared';
 import { applyChipDelta, markBetRound } from '../economy.js';
 import type { ServerContext, ServerRoom } from '../types.js';
 import {
@@ -10,7 +16,7 @@ import {
 } from './extraGameUtils.js';
 
 const SUITS: readonly CardSuit[] = ['hearts', 'diamonds', 'clubs', 'spades'];
-const RANKS: readonly CardRank[] = ['A', '2', '3', '4', '5', '6', '7', 'J', 'Q', 'K'];
+const RANKS: readonly CardRank[] = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const TRUCO_ORDER: Record<string, number> = {
   '4': 1,
   '5': 2,
@@ -47,35 +53,11 @@ function trucoPower(card: PlayingCard): number {
   return (TRUCO_ORDER[card.rank] ?? 1) + SUIT_BONUS[card.suit];
 }
 
-function rankThreeCardPoker(cards: PlayingCard[]): { score: number; label: string } {
-  const rankMap: Record<string, number> = {
-    '2': 2,
-    '3': 3,
-    '4': 4,
-    '5': 5,
-    '6': 6,
-    '7': 7,
-    J: 11,
-    Q: 12,
-    K: 13,
-    A: 14,
-  };
-  const vals = cards.map((c) => rankMap[c.rank] ?? 10).sort((a, b) => a - b);
-  const allSameSuit = cards.every((c) => c.suit === cards[0]!.suit);
-  const isTrips = vals[0] === vals[1] && vals[1] === vals[2];
-  const isPair = vals[0] === vals[1] || vals[1] === vals[2];
-  const isSeq = vals[1] === vals[0]! + 1 && vals[2] === vals[1]! + 1;
-
-  if (isSeq && allSameSuit) return { score: 500 + vals[2]!, label: 'Straight Flush!' };
-  if (isTrips) return { score: 400 + vals[2]!, label: 'Trinca!' };
-  if (isSeq) return { score: 300 + vals[2]!, label: 'Sequência!' };
-  if (allSameSuit) return { score: 200 + vals[2]!, label: 'Flush!' };
-  if (isPair) return { score: 100 + vals[1]!, label: 'Par' };
-  return { score: vals[2]!, label: 'Carta Alta' };
-}
-
 const trucoSecrets = new WeakMap<ServerRoom, Map<string, PlayingCard>>();
-const pokerSecrets = new WeakMap<ServerRoom, Map<string, PlayingCard[]>>();
+const pokerSecrets = new WeakMap<
+  ServerRoom,
+  Map<string, { donoCards: PlayingCard[]; communityCards: PlayingCard[] }>
+>();
 const bombSecrets = new WeakMap<ServerRoom, Map<string, string[]>>();
 
 export function handleCardsAction(
@@ -276,16 +258,28 @@ function handlePoquer(
     if (!stake.ok) return stake;
 
     const used = new Set<string>();
-    const playerCards = [drawRandomCard(used), drawRandomCard(used), drawRandomCard(used)];
-    const donoCards = [drawRandomCard(used), drawRandomCard(used), drawRandomCard(used)];
-    secrets.set(playerId, donoCards);
+    const playerCards = [drawRandomCard(used), drawRandomCard(used)];
+    const donoCards = [drawRandomCard(used), drawRandomCard(used)];
+    const communityCards = [
+      drawRandomCard(used),
+      drawRandomCard(used),
+      drawRandomCard(used),
+      drawRandomCard(used),
+      drawRandomCard(used),
+    ];
+    secrets.set(playerId, { donoCards, communityCards });
 
-    const playerRank = rankThreeCardPoker(playerCards);
+    const visibleBoard = communityCards.slice(0, 3);
+    const playerEval = evaluatePokerHand([...playerCards, ...visibleBoard]);
     state.activePlayers[playerId] = {
       bet: stake.bet,
       isAllIn: stake.isAllIn,
       playerCards,
-      playerRank: playerRank.label,
+      communityCards: visibleBoard,
+      playerRank: playerEval.label,
+      handTier: playerEval.tier,
+      handDetail: playerEval.detail,
+      strengthPct: playerEval.strengthPct,
       stage: 'dealt',
     };
     state.phase = 'active';
@@ -295,18 +289,34 @@ function handlePoquer(
       bet: stake.bet,
       payout: 0,
       net: 0,
-      headline: `Você tem ${playerRank.label}! Vai PAGAR pra ver ou CORRER?`,
-      details: { playerCards, playerRank: playerRank.label },
+      headline: `Flop na mesa! Você está com ${playerEval.detail}! Vai PAGAR ou CORRER?`,
+      details: {
+        playerCards,
+        communityCards: visibleBoard,
+        playerRank: playerEval.label,
+        handTier: playerEval.tier,
+        handDetail: playerEval.detail,
+        strengthPct: playerEval.strengthPct,
+      },
     };
     emitExtraState(ctx, room, 'poquer-galpao', state);
     return { ok: true, data: { result: state.lastResult, state } };
   }
 
   const active = state.activePlayers[playerId] as
-    | { bet: number; isAllIn: boolean; playerCards: PlayingCard[]; playerRank: string }
+    | {
+        bet: number;
+        isAllIn: boolean;
+        playerCards: PlayingCard[];
+        communityCards: PlayingCard[];
+        playerRank: string;
+        handTier: string;
+        handDetail: string;
+        strengthPct: number;
+      }
     | undefined;
-  const donoCards = secrets.get(playerId);
-  if (!active || !donoCards) {
+  const secret = secrets.get(playerId);
+  if (!active || !secret) {
     return { ok: false, error: 'Dê as cartas primeiro!' };
   }
 
@@ -314,17 +324,23 @@ function handlePoquer(
     delete state.activePlayers[playerId];
     secrets.delete(playerId);
     const refund = Math.round(active.bet * 0.35);
+    const pEval = evaluatePokerHand([...active.playerCards, ...secret.communityCards]);
+    const dEval = evaluatePokerHand([...secret.donoCards, ...secret.communityCards]);
     return settleExtraGame(ctx, room, player, 'poquer-galpao', state, {
       bet: active.bet,
       payout: refund,
       isAllIn: active.isAllIn,
       multiplier: 0.35,
-      headline: `Correu no pré-flop e salvou ${refund} 🪙.`,
+      headline: `Correu no Flop e salvou ${refund} 🪙.`,
       details: {
         playerCards: active.playerCards,
-        donoCards,
-        playerRank: active.playerRank,
-        donoRank: rankThreeCardPoker(donoCards).label,
+        donoCards: secret.donoCards,
+        communityCards: secret.communityCards,
+        playerRank: pEval.label,
+        handTier: pEval.tier,
+        handDetail: pEval.detail,
+        strengthPct: pEval.strengthPct,
+        donoRank: dEval.detail,
         outcome: 'fold',
       },
     });
@@ -344,11 +360,16 @@ function handlePoquer(
     delete state.activePlayers[playerId];
     secrets.delete(playerId);
 
-    const pEval = rankThreeCardPoker(active.playerCards);
-    const dEval = rankThreeCardPoker(donoCards);
+    const pEval = evaluatePokerHand([...active.playerCards, ...secret.communityCards]);
+    const dEval = evaluatePokerHand([...secret.donoCards, ...secret.communityCards]);
     const won = pEval.score > dEval.score;
     const push = pEval.score === dEval.score;
-    const bonusMult = pEval.score >= 400 ? 3 : 2;
+    const bonusMult =
+      pEval.tier === 'royal_flush' || pEval.tier === 'straight_flush'
+        ? 5
+        : pEval.tier === 'four_of_a_kind' || pEval.tier === 'full_house'
+          ? 3
+          : 2;
     const payout = won ? totalStake * bonusMult : push ? totalStake : 0;
 
     return settleExtraGame(ctx, room, player, 'poquer-galpao', state, {
@@ -357,15 +378,19 @@ function handlePoquer(
       isAllIn,
       multiplier: won ? bonusMult : push ? 1 : 0,
       headline: won
-        ? `${pEval.label} venceu ${dEval.label} do Dono! Levou ${payout} 🪙!`
+        ? `${pEval.detail} venceu ${dEval.detail} do Dono! Levou ${payout} 🪙!`
         : push
-          ? `Empate (${pEval.label})! Fichas devolvidas.`
-          : `Dono mostrou ${dEval.label} contra seu ${pEval.label}!`,
+          ? `Empate (${pEval.detail})! Fichas devolvidas.`
+          : `Dono mostrou ${dEval.detail} contra seu ${pEval.detail}!`,
       details: {
         playerCards: active.playerCards,
-        donoCards,
+        donoCards: secret.donoCards,
+        communityCards: secret.communityCards,
         playerRank: pEval.label,
-        donoRank: dEval.label,
+        handTier: pEval.tier,
+        handDetail: pEval.detail,
+        strengthPct: pEval.strengthPct,
+        donoRank: dEval.detail,
         outcome: won ? 'win' : push ? 'push' : 'lose',
       },
     });

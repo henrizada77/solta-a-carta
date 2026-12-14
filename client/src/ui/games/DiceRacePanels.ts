@@ -233,16 +233,61 @@ export class DadosCalcadaPanel extends BaseGamePanel {
 /* ============================================================================
    6. DADO MENTIROSO / PERUDO (dado-mentiroso)
    ============================================================================ */
+interface PvpPerudoSeatView {
+  playerId: string;
+  playerName: string;
+  antePaid: number;
+  diceCount?: number;
+  eliminated?: boolean;
+  lastRevealedDice?: number[];
+}
+
+interface PvpPerudoStateView {
+  id: string;
+  status: 'waiting' | 'active' | 'finished';
+  hostId: string;
+  hostName: string;
+  ante: number;
+  pot: number;
+  maxPlayers: number;
+  seats: PvpPerudoSeatView[];
+  turnPlayerId: string | null;
+  lastBidderId?: string | null;
+  bid?: { count: number; face: number } | null;
+  totalDice?: number;
+  lastReveal?: {
+    bid: { count: number; face: number };
+    actualCount: number;
+    callerName: string;
+    bidderName: string;
+    loserName: string;
+  } | null;
+  winnerId: string | null;
+  winnerName: string | null;
+  headline: string;
+}
+
 export class DadoMentirosoPanel extends BaseGamePanel {
   private bidCount = 2;
   private bidFace = 4;
   private stageBox!: HTMLElement;
+  private playMode: 'pvp' | 'solo' = 'pvp';
 
   constructor() {
     super('dado-mentiroso');
   }
 
+  private getPvp(ctx = this.ctx): PvpPerudoStateView | null {
+    const raw = getGameState(ctx, 'dado-mentiroso')?.meta?.pvp;
+    if (!raw || typeof raw !== 'object') return null;
+    return raw as PvpPerudoStateView;
+  }
+
   protected showChipBar(): boolean {
+    const pvp = this.getPvp();
+    if (this.playMode === 'pvp') {
+      return !pvp || pvp.status === 'finished';
+    }
     const entry = getPlayerEntry<{ stage?: string }>(this.ctx, 'dado-mentiroso');
     return entry?.stage !== 'playing';
   }
@@ -254,6 +299,29 @@ export class DadoMentirosoPanel extends BaseGamePanel {
 
   protected syncStage(ctx: ExtraGamePanelContext): void {
     if (!this.stageBox) return;
+
+    const pvp = this.getPvp(ctx);
+    const localId = ctx.localPlayer.id;
+    if (pvp && (pvp.status === 'waiting' || pvp.status === 'active') && pvp.seats.some((s) => s.playerId === localId)) {
+      this.playMode = 'pvp';
+    }
+
+    const modeTabs = `
+      <div class="pvp-mode-tabs">
+        <button type="button" class="eg-pill-btn ${this.playMode === 'pvp' ? 'active-gold' : ''}" data-dm-mode="pvp">
+          🎲 Mesa PvP (até 4)${pvp && pvp.status !== 'finished' ? ` · ${pvp.seats.length}/4` : ''}
+        </button>
+        <button type="button" class="eg-pill-btn ${this.playMode === 'solo' ? 'active-gold' : ''}" data-dm-mode="solo">
+          🎰 Solo vs Dono
+        </button>
+      </div>
+    `;
+
+    if (this.playMode === 'pvp') {
+      this.renderPvpStage(ctx, pvp, modeTabs);
+      this.bindModeTabs();
+      return;
+    }
 
     const entry = getPlayerEntry<{
       stage?: string;
@@ -399,12 +467,14 @@ export class DadoMentirosoPanel extends BaseGamePanel {
     const canStart = this.canAffordBet();
 
     this.stageBox.innerHTML = `
+      ${modeTabs}
       ${revealHtml}
       <button type="button" class="btn btn-primary btn-lg" style="width:100%;" data-dm-start data-eg-primary ${canStart ? '' : 'disabled'}>
         🎲 ABRIR COPO DO PERUDO (${formatChips(bet)})
       </button>
     `;
 
+    this.bindModeTabs();
     this.stageBox.querySelector<HTMLButtonElement>('[data-dm-start]')?.addEventListener('click', async () => {
       const res = await this.sendAction('start', { amount: bet, sfx: 'dice', suppressResultSfx: true });
       if (res.ok) {
@@ -418,11 +488,207 @@ export class DadoMentirosoPanel extends BaseGamePanel {
     });
   }
 
-  private clampBidAbove(curCount: number, curFace: number): { count: number; face: number } {
-    if (curFace < 6) {
-      return { count: curCount, face: curFace + 1 };
+  private bindModeTabs(): void {
+    this.stageBox.querySelectorAll<HTMLButtonElement>('[data-dm-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ctx.playSfx('click');
+        this.playMode = btn.dataset.dmMode as 'pvp' | 'solo';
+        this.syncStage(this.ctx);
+      });
+    });
+  }
+
+  private renderPvpStage(ctx: ExtraGamePanelContext, pvp: PvpPerudoStateView | null, modeTabs: string): void {
+    const localId = ctx.localPlayer.id;
+    const bet = this.resolveBetAmount();
+    const mySeat = pvp?.seats.find((s) => s.playerId === localId);
+    const priv =
+      ctx.pvpPrivate?.gameId === 'dado-mentiroso' && pvp && ctx.pvpPrivate.matchId === pvp.id
+        ? ctx.pvpPrivate
+        : null;
+
+    if (!pvp || pvp.status === 'finished') {
+      const seatsHtml = pvp
+        ? pvp.seats
+            .map((s) => {
+              const isWin = pvp.winnerId === s.playerId;
+              return `
+                <div class="pvp-seat-card ${isWin ? 'is-winner' : s.eliminated ? 'is-out' : ''}">
+                  <div class="eg-row">
+                    <strong>${esc(s.playerName)}</strong>
+                    <span class="badge ${isWin ? 'badge-gold' : 'badge-red'}">${isWin ? '🏆 CAMPEÃO' : 'Sem Dados'}</span>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')
+        : '';
+
+      this.stageBox.innerHTML = `
+        ${modeTabs}
+        <div class="eg-row">
+          <span class="badge badge-gold">Perudo PvP (2–4 jogadores)</span>
+          <span class="badge badge-cyan">3 dados por copo · 1 = Curinga</span>
+        </div>
+        ${pvp ? `<div style="font-size:0.82rem;font-weight:800;color:var(--gold);">${esc(pvp.headline)}</div>` : ''}
+        ${seatsHtml ? `<div class="pvp-seats-grid">${seatsHtml}</div>` : ''}
+        <button type="button" class="btn btn-primary btn-lg" style="width:100%;" data-dm-pvp-create ${this.canAffordBet() ? '' : 'disabled'}>
+          🎲 ABRIR MESA PERUDO PvP (${formatChips(bet)} entrada)
+        </button>
+      `;
+      this.stageBox.querySelector('[data-dm-pvp-create]')?.addEventListener('click', () => {
+        void this.sendAction('pvp_create', { amount: bet, sfx: 'coin', suppressResultSfx: true });
+      });
+      return;
     }
-    return { count: Math.min(6, curCount + 1), face: 1 };
+
+    const seatsHtml = pvp.seats
+      .map((s) => {
+        const isTurn = pvp.status === 'active' && pvp.turnPlayerId === s.playerId;
+        const diceIcons = '🎲'.repeat(Math.max(0, s.diceCount ?? 0));
+        return `
+          <div class="pvp-seat-card ${isTurn ? 'is-turn' : ''} ${s.eliminated ? 'is-out' : ''}">
+            <div class="eg-row">
+              <strong>${esc(s.playerName)}${s.playerId === localId ? ' (Você)' : ''}</strong>
+              <span class="badge ${s.eliminated ? 'badge-red' : isTurn ? 'badge-gold' : 'badge-dark'}">
+                ${s.eliminated ? 'Eliminado' : isTurn ? 'Sua Vez' : `${s.diceCount ?? 3} dados`}
+              </span>
+            </div>
+            <div style="font-size:0.76rem;color:var(--cream-muted);">${s.eliminated ? 'Fora do pote' : diceIcons}</div>
+          </div>
+        `;
+      })
+      .join('');
+
+    if (pvp.status === 'waiting') {
+      const isHost = pvp.hostId === localId;
+      const canStart = isHost && pvp.seats.length >= 2 && pvp.seats.length <= 4;
+      this.stageBox.innerHTML = `
+        ${modeTabs}
+        <div class="eg-row">
+          <span class="badge badge-cyan">Aguardando (${pvp.seats.length}/${pvp.maxPlayers})</span>
+          <span class="badge badge-gold mono-num">Pote: ${formatChips(pvp.pot)} · Entrada: ${formatChips(pvp.ante)}</span>
+        </div>
+        <div class="pvp-seats-grid">${seatsHtml}</div>
+        <div class="eg-grid-2">
+          ${
+            !mySeat
+              ? `<button type="button" class="btn btn-green" data-dm-pvp-join ${pvp.seats.length >= 4 || ctx.localPlayer.chips < pvp.ante ? 'disabled' : ''}>
+                   🪑 Entrar (${formatChips(pvp.ante)})
+                 </button>`
+              : `<button type="button" class="btn btn-primary" data-dm-pvp-start ${canStart ? '' : 'disabled'}>
+                   ${isHost ? (pvp.seats.length < 2 ? '⏳ Aguardando +1 jogador' : `🎲 Rolar Copos (${pvp.seats.length} jog.)`) : `⏳ Host: ${esc(pvp.hostName)}`}
+                 </button>`
+          }
+          ${mySeat ? `<button type="button" class="btn btn-red" data-dm-pvp-leave>Sair & Reembolsar</button>` : '<span></span>'}
+        </div>
+      `;
+      this.stageBox.querySelector('[data-dm-pvp-join]')?.addEventListener('click', () => {
+        void this.sendAction('pvp_join', { sfx: 'coin', suppressResultSfx: true });
+      });
+      this.stageBox.querySelector('[data-dm-pvp-start]')?.addEventListener('click', () => {
+        void this.sendAction('pvp_start', { sfx: 'dice', suppressResultSfx: true });
+      });
+      this.stageBox.querySelector('[data-dm-pvp-leave]')?.addEventListener('click', () => {
+        void this.sendAction('pvp_leave', { sfx: 'click', suppressResultSfx: true });
+      });
+      return;
+    }
+
+    const totalDice = Math.max(1, pvp.totalDice ?? 6);
+    const curBid = pvp.bid ?? null;
+    const minNext = curBid ? this.clampBidAbove(curBid.count, curBid.face, totalDice) : { count: 1, face: 2 };
+    if (curBid) {
+      if (this.bidCount < curBid.count || (this.bidCount === curBid.count && this.bidFace <= curBid.face)) {
+        this.bidCount = minNext.count;
+        this.bidFace = minNext.face;
+      }
+    } else if (this.bidCount > totalDice || this.bidCount < 1) {
+      this.bidCount = 1;
+    }
+    const isMyTurn = pvp.turnPlayerId === localId && !mySeat?.eliminated;
+    const validBid =
+      this.bidCount >= 1 &&
+      this.bidCount <= totalDice &&
+      (!curBid || this.bidCount > curBid.count || (this.bidCount === curBid.count && this.bidFace > curBid.face));
+    const myDice = priv?.dice ?? [];
+    const faceButtons = [1, 2, 3, 4, 5, 6]
+      .map(
+        (f) =>
+          `<button type="button" class="eg-pill-btn ${this.bidFace === f ? 'active-gold' : ''}" data-dm-pvp-face="${f}">🎲 ${f}</button>`,
+      )
+      .join('');
+
+    this.stageBox.innerHTML = `
+      ${modeTabs}
+      <div class="eg-row">
+        <span class="badge badge-gold mono-num">Pote: ${formatChips(pvp.pot)} · ${totalDice} dados</span>
+        <span class="badge badge-magenta">${curBid ? `Lance: ${curBid.count}× Dado ${curBid.face}` : 'Primeiro lance da rodada!'}</span>
+      </div>
+      ${pvp.lastReveal ? `<div style="font-size:0.75rem;color:var(--neon-cyan);">Última revelação: ${pvp.lastReveal.actualCount}× Dado ${pvp.lastReveal.bid.face} → ${esc(pvp.lastReveal.loserName)} perdeu 1 dado!</div>` : ''}
+      <div class="pvp-seats-grid">${seatsHtml}</div>
+      ${
+        mySeat && !mySeat.eliminated
+          ? `<div class="eg-box" style="padding:8px;">
+               <span class="field-label" style="margin:0;">Seu Copo Secreto</span>
+               <div style="display:flex;gap:8px;justify-content:center;">
+                 ${myDice.length > 0 ? myDice.map((d) => renderDiceHtml(d, { size: 40 })).join('') : '<span style="font-size:0.78rem;color:var(--cream-muted);">Aguardando dados...</span>'}
+               </div>
+             </div>
+             <div class="eg-box" style="padding:8px;">
+               <div class="eg-row">
+                 <span class="field-label" style="margin:0;">Seu Lance (máx ${totalDice})</span>
+                 <div style="display:flex;align-items:center;gap:6px;">
+                   <button type="button" class="btn btn-sm btn-ghost" data-dm-pvp-cnt="-1">−</button>
+                   <span class="mono-num" style="font-size:1rem;min-width:30px;text-align:center;">${this.bidCount}×</span>
+                   <button type="button" class="btn btn-sm btn-ghost" data-dm-pvp-cnt="1">+</button>
+                 </div>
+               </div>
+               <div class="eg-grid-3" style="grid-template-columns:repeat(6,1fr);">${faceButtons}</div>
+             </div>
+             <div class="eg-grid-2">
+               <button type="button" class="btn btn-cyan" data-dm-pvp-raise ${isMyTurn && validBid && !this.pending ? '' : 'disabled'}>
+                 📈 Subir (${this.bidCount}×${this.bidFace})
+               </button>
+               <button type="button" class="btn btn-red" data-dm-pvp-bluff ${isMyTurn && curBid && !this.pending ? '' : 'disabled'}>
+                 🚨 É MENTIRA!
+               </button>
+             </div>`
+          : `<div class="badge badge-dark">${mySeat ? '💀 Você perdeu todos os dados! Assistindo...' : '👀 Assistindo a mesa PvP'}</div>`
+      }
+    `;
+
+    this.stageBox.querySelectorAll<HTMLButtonElement>('[data-dm-pvp-cnt]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ctx.playSfx('click');
+        const delta = Number(btn.dataset.dmPvpCnt);
+        this.bidCount = Math.max(1, Math.min(totalDice, this.bidCount + delta));
+        this.syncStage(this.ctx);
+      });
+    });
+    this.stageBox.querySelectorAll<HTMLButtonElement>('[data-dm-pvp-face]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.ctx.playSfx('click');
+        this.bidFace = Number(btn.dataset.dmPvpFace);
+        this.syncStage(this.ctx);
+      });
+    });
+    this.stageBox.querySelector('[data-dm-pvp-raise]')?.addEventListener('click', () => {
+      void this.sendAction('pvp_raise', {
+        data: { count: this.bidCount, face: this.bidFace },
+        sfx: 'dice',
+      });
+    });
+    this.stageBox.querySelector('[data-dm-pvp-bluff]')?.addEventListener('click', () => {
+      void this.sendAction('pvp_call_bluff', { sfx: 'allin' });
+    });
+  }
+
+  private clampBidAbove(curCount: number, curFace: number, maxCount = 6): { count: number; face: number } {
+    if (curFace < 6) {
+      return { count: Math.min(maxCount, curCount), face: curFace + 1 };
+    }
+    return { count: Math.min(maxCount, curCount + 1), face: 1 };
   }
 }
 

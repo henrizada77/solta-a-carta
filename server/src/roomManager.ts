@@ -32,6 +32,7 @@ import {
   createInitialBlackjackState,
 } from './games/blackjack.js';
 import { createInitialExtraGamesState } from './games/extraGameUtils.js';
+import { handlePvpPlayerLeft, syncPvpPrivateForPlayer } from './games/pvpTables.js';
 import { handleSinucaPlayerLeft } from './games/slotsAndBar.js';
 import { createInitialRocketState } from './games/rocket.js';
 import { createInitialRouletteState } from './games/roulette.js';
@@ -410,6 +411,7 @@ export class RoomManager {
     pushFeed(this.ctx, room, 'system', `${player.name} reconectou na sala!`);
     broadcastRoomState(this.ctx, room);
     emitContractToSocket(this.ctx, room, playerId);
+    syncPvpPrivateForPlayer(this.ctx, room, playerId);
 
     return {
       ok: true,
@@ -554,6 +556,14 @@ export class RoomManager {
 
     if (player.seatedTable === 'sinuca-boteco') {
       handleSinucaPlayerLeft(this.ctx, room, playerId);
+    } else if (
+      player.seatedTable === 'poquer-galpao' ||
+      player.seatedTable === 'dado-mentiroso' ||
+      player.seatedTable === 'passa-a-bomba' ||
+      player.seatedTable === 'cartas-mentiroso' ||
+      player.seatedTable === 'domino-boteco'
+    ) {
+      handlePvpPlayerLeft(this.ctx, room, player.seatedTable, playerId);
     }
 
     player.seatedTable = null;

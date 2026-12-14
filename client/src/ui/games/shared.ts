@@ -36,9 +36,13 @@ const HOW_TO_PLAY: Partial<Record<GameTableId, string>> = {
   'truco-relampago':
     'Rodadas rápidas de truco: peça truco para aumentar o valor ou corra. Quem fizer mais pontos leva a mão.',
   'poquer-galpao':
-    'Pôquer de uma rodada só contra o boteco. Avalie sua mão e aposte; o melhor jogo leva o pote.',
+    'Texas Hold\'em de boteco para até 4 jogadores no pote! Você vê sua situação ao vivo na aba esquerda (Do Par até o Royal Flush).',
   'passa-a-bomba':
     'Passe a bomba antes do pavio acabar. Quem segurar quando ela estourar paga a conta.',
+  'cartas-mentiroso':
+    'Estilo Liar\'s Bar (2–4 jogadores): baixe 1 a 3 cartas dizendo ser a Carta da Mesa ou blefe. Quem perder o desafio puxa o gatilho!',
+  'domino-boteco':
+    'Dominó clássico de 28 peças para até 4 jogadores! Encaixe nas pontas, compre do monte e bata primeiro para levar o pote.',
   'dado-mentiroso':
     'Aposte na quantidade de dados de um valor na mesa. Desconfie do blefe do adversário e dê "duvido".',
   'dados-calcada':

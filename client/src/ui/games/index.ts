@@ -1,5 +1,6 @@
 import type { GameTableId } from '@cassino/shared';
 import { PassaBombaPanel, PoquerGalpaoPanel, TrucoRelampagoPanel } from './CardPanels';
+import { CartasMentirosoPanel, DominoBotecoPanel } from './LiarDominoPanels';
 import {
   CorridaCaramelosPanel,
   DadoMentirosoPanel,
@@ -45,6 +46,8 @@ const PANEL_REGISTRY: Record<ExtraGameId, PanelFactory> = {
   'truco-relampago': () => new TrucoRelampagoPanel(),
   'poquer-galpao': () => new PoquerGalpaoPanel(),
   'passa-a-bomba': () => new PassaBombaPanel(),
+  'cartas-mentiroso': () => new CartasMentirosoPanel(),
+  'domino-boteco': () => new DominoBotecoPanel(),
   // 4. Ala do Crash, Risco & Timing
   'campo-minado': () => new CampoMinadoPanel(),
   'plinko-gambiarra': () => new PlinkoGambiarraPanel(),

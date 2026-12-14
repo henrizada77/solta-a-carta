@@ -4,6 +4,7 @@ import {
   type CardSuit,
   type GameTableId,
   type PlayingCard,
+  type PvpPrivatePayload,
   type RoomState,
   type RouletteBetType,
 } from '@cassino/shared';
@@ -53,6 +54,7 @@ export class TablePanels {
   private lastRoulettePhase: string | null = null;
   private lastRocketPhase: string | null = null;
   private lastBlackjackKey = '';
+  private pvpPrivateByGame = new Map<string, PvpPrivatePayload>();
 
   constructor(mount: HTMLElement, callbacks: TablePanelsCallbacks) {
     this.callbacks = callbacks;
@@ -76,6 +78,13 @@ export class TablePanels {
     this.countdownTimer = window.setInterval(() => {
       this.updatePhaseCountdown();
     }, 200);
+  }
+
+  public setPvpPrivate(payload: PvpPrivatePayload): void {
+    this.pvpPrivateByGame.set(payload.gameId, payload);
+    if (this.room && this.localPlayerId && this.mountedExtraId === payload.gameId) {
+      this.syncRoom(this.room, this.localPlayerId);
+    }
   }
 
   public syncRoom(room: RoomState, localPlayerId: string): void {
@@ -117,6 +126,7 @@ export class TablePanels {
           }
           return { ok: true, result: res.data?.result };
         },
+        pvpPrivate: this.pvpPrivateByGame.get(tableId) ?? null,
         onClose: () => this.callbacks.onLeaveTable(),
         playSfx: (kind) => this.dispatchExtraSfx(kind),
       };

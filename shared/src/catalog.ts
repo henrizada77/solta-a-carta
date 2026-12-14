@@ -108,12 +108,13 @@ export const GAME_CATALOG: readonly GameCatalogItem[] = [
   },
   {
     id: 'poquer-galpao',
-    name: 'Pôquer de Galpão (3 Cartas)',
+    name: 'Pôquer de Galpão (Texas Hold\'em)',
     ala: 'cartas-blefe',
     status: 'post-mvp',
     playable: true,
     volatility: 'Alta (PvP)',
-    description: 'Velho Oeste de papelão em versão turbo de 40s: apostar no pré-flop ou correr rápido.',
+    description:
+      'Texas Hold\'em completo: 2 cartas na mão + Flop, Turn e River comunitários, até 4 jogadores no pote com ranking ao vivo!',
   },
   {
     id: 'passa-a-bomba',
@@ -124,6 +125,26 @@ export const GAME_CATALOG: readonly GameCatalogItem[] = [
     volatility: 'Média-Alta (PvP)',
     description:
       'Compre cartas para subir o pote sem puxar a Carta do Dono; dá para pagar fichas e empurrar a compra pro próximo.',
+  },
+  {
+    id: 'cartas-mentiroso',
+    name: 'Cartas do Mentiroso (Liar\'s Bar)',
+    ala: 'cartas-blefe',
+    status: 'post-mvp',
+    playable: true,
+    volatility: 'Extrema (Blefe + Roleta Russa)',
+    description:
+      'Estilo Liar\'s Bar (2–4 jogadores): desça cartas fechadas dizendo ser a Carta da Mesa ou blefe. Quem for pego puxa o gatilho!',
+  },
+  {
+    id: 'domino-boteco',
+    name: 'Dominó de Boteco Online',
+    ala: 'slots-bar',
+    status: 'post-mvp',
+    playable: true,
+    volatility: 'Média (Estratégia + PvP)',
+    description:
+      'Dominó clássico de 28 peças apostado para até 4 jogadores! Encaixe nas pontas, compre do monte e bata primeiro para levar o pote.',
   },
 
   // 6.4 Ala do Crash, Risco & Timing (4)

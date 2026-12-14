@@ -413,6 +413,10 @@ sock.on('contract:update', (contract) => {
   hud.setSecretContract(contract);
 });
 
+sock.on('pvp:private', (payload) => {
+  tablePanels.setPvpPrivate(payload);
+});
+
 sock.on('social:toast_play', ({ fromName, toName }) => {
   sfx.playWin();
   hud.showToast(`🥃 ${fromName} e ${toName} brindaram Água de Bandido!`, 'info');

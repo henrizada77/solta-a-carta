@@ -3,6 +3,7 @@ import type {
   ExtraGameState,
   GameTableId,
   PlayerState,
+  PvpPrivatePayload,
   RoomState,
 } from '@cassino/shared';
 
@@ -32,6 +33,7 @@ export interface ExtraGamePanelContext {
     amount?: number,
     data?: Record<string, unknown>,
   ) => Promise<{ ok: boolean; error?: string; result?: ExtraGameResult }>;
+  pvpPrivate?: PvpPrivatePayload | null;
   onClose: () => void;
   playSfx: (kind: ExtraGameSfxKind) => void;
 }
@@ -55,6 +57,8 @@ export const EXTRA_GAME_IDS: readonly ExtraGameId[] = [
   'truco-relampago',
   'poquer-galpao',
   'passa-a-bomba',
+  'cartas-mentiroso',
+  'domino-boteco',
   'campo-minado',
   'plinko-gambiarra',
   'torre-engradado',

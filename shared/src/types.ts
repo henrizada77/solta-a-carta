@@ -70,6 +70,8 @@ export type GameTableId =
   | 'truco-relampago'
   | 'poquer-galpao'
   | 'passa-a-bomba'
+  | 'cartas-mentiroso'
+  | 'domino-boteco'
   | 'rocket'
   | 'campo-minado'
   | 'plinko-gambiarra'
@@ -564,6 +566,26 @@ export interface PodiumEntry {
 
 export type DuelGameId = 'sinuca-boteco' | 'truco-relampago' | 'dado-mentiroso' | 'dardo-no-dono';
 
+export type PvpTableGameId =
+  | 'poquer-galpao'
+  | 'dado-mentiroso'
+  | 'passa-a-bomba'
+  | 'cartas-mentiroso'
+  | 'domino-boteco';
+
+export interface PvpPrivatePayload {
+  gameId: 'poquer-galpao' | 'dado-mentiroso' | 'cartas-mentiroso' | 'domino-boteco';
+  matchId: string;
+  cards?: PlayingCard[];
+  rankLabel?: string;
+  handTier?: import('./pokerEval.js').PokerHandTier;
+  handDetail?: string;
+  strengthPct?: number;
+  dice?: number[];
+  liarCards?: Array<'A' | 'K' | 'Q' | 'JOKER'>;
+  dominoTiles?: Array<[number, number]>;
+}
+
 export interface DuelChallenge {
   id: string;
   fromId: string;
@@ -840,6 +862,7 @@ export interface ServerToClientEvents {
   }) => void;
   'duel:started': (payload: { duel: ActiveDuel }) => void;
   'contract:update': (contract: SecretContractState | null) => void;
+  'pvp:private': (payload: PvpPrivatePayload) => void;
   'match:finished': (payload: { podium: PodiumEntry[]; trophies: TrophyAward[] }) => void;
   'error:toast': (payload: { message: string }) => void;
 }

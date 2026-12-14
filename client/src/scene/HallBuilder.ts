@@ -2012,6 +2012,52 @@ export function buildHall(scene: THREE.Scene): HallBuildResult {
           break;
         }
 
+        case 'cartas-mentiroso': {
+          const base = createBaseTable(podGroup, '#3F0E1D', '#581C2E', PALETTE.neonMagenta, 1.42);
+          clickMeshes.push(base);
+
+          // Fanned glowing cards + revolver cylinder silhouette
+          const cardMat = new THREE.MeshStandardMaterial({
+            color: '#FFF8E7',
+            emissive: '#FF2E88',
+            emissiveIntensity: 0.25,
+          });
+          for (let i = 0; i < 4; i++) {
+            const c = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.02, 0.36), cardMat);
+            c.position.set(-0.36 + i * 0.24, 0.91, -0.05 + (i % 2) * 0.06);
+            c.rotation.y = (i - 1.5) * 0.22;
+            podGroup.add(c);
+          }
+
+          const barrel = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.18, 0.18, 0.14, 12),
+            new THREE.MeshStandardMaterial({ color: '#334155', metalness: 0.85, roughness: 0.2 }),
+          );
+          barrel.position.set(0, 1.18, 0.25);
+          podGroup.add(barrel);
+          animatedUpdates.push((dt) => {
+            barrel.rotation.y += dt * 1.4;
+          });
+          break;
+        }
+
+        case 'domino-boteco': {
+          const base = createBaseTable(podGroup, '#422006', '#14532D', PALETTE.gold, 1.42);
+          clickMeshes.push(base);
+
+          const tileMat = new THREE.MeshStandardMaterial({
+            color: '#FFFBEB',
+            roughness: 0.3,
+          });
+          for (let i = 0; i < 5; i++) {
+            const tile = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.05, 0.34), tileMat);
+            tile.position.set(-0.46 + i * 0.23, 0.92, (i % 2 === 0 ? 0.04 : -0.04));
+            tile.rotation.y = (i - 2) * 0.12;
+            podGroup.add(tile);
+          }
+          break;
+        }
+
         case 'rocket': {
           const padBase = new THREE.Mesh(
             new THREE.CylinderGeometry(1.6, 1.9, 0.32, 14),

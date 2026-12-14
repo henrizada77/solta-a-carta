@@ -88,6 +88,8 @@ export const ALL_GAME_IDS: readonly GameTableId[] = [
   'truco-relampago',
   'poquer-galpao',
   'passa-a-bomba',
+  'cartas-mentiroso',
+  'domino-boteco',
   'rocket',
   'campo-minado',
   'plinko-gambiarra',
@@ -805,8 +807,10 @@ export const TABLE_POSITIONS: Record<MapZoneId, MapZoneDef> = {
   // 3. Ala das Cartas & Blefe (W around -16.2, 3.8) — twin stations side-by-side along Z
   blackjack: buildTwinZone('blackjack', 'Blackjack do Dono', 'BLACKJACK', 'cartas-blefe', -11.5, -0.5, Math.PI / 2, Math.PI / 2, 1.9, 4.3, 1.85),
   'truco-relampago': buildTwinZone('truco-relampago', 'Truco Relâmpago', 'TRUCO', 'cartas-blefe', -21.0, -0.5, Math.PI / 2, Math.PI / 2, 1.8, 4.2, 1.85),
-  'poquer-galpao': buildTwinZone('poquer-galpao', 'Pôquer de Galpão (3 Cartas)', 'PÔQUER', 'cartas-blefe', -11.5, 8.2, Math.PI * 0.45, Math.PI / 2, 1.85, 4.2, 1.85),
+  'poquer-galpao': buildTwinZone('poquer-galpao', 'Pôquer de Galpão (Texas Hold\'em)', 'PÔQUER', 'cartas-blefe', -11.5, 8.2, Math.PI * 0.45, Math.PI / 2, 1.85, 4.2, 1.85),
   'passa-a-bomba': buildTwinZone('passa-a-bomba', 'Passa a Bomba (Carta Maldita)', 'BOMBA', 'cartas-blefe', -21.0, 8.2, Math.PI * 0.45, Math.PI / 2, 1.8, 4.2, 1.85),
+  'cartas-mentiroso': buildTwinZone('cartas-mentiroso', 'Cartas do Mentiroso (Liar\'s Bar)', 'MENTIROSO', 'cartas-blefe', -4.2, -14.5, 0, Math.PI / 2, 1.85, 4.2, 1.85),
+  'domino-boteco': buildTwinZone('domino-boteco', 'Dominó de Boteco Online', 'DOMINÓ', 'slots-bar', 4.2, -14.5, 0, Math.PI / 2, 1.85, 4.2, 1.85),
 
   // 4. Ala do Crash, Risco & Timing (E around 16.2, 3.8) — twin stations side-by-side along Z
   rocket: buildTwinZone('rocket', 'Foguete (Crash)', 'FOGUETE', 'crash-timing', 11.5, -0.5, -Math.PI / 2, Math.PI / 2, 1.9, 4.3, 1.85),
